@@ -6,7 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
-import { validateFormWithToast } from '../../shared/utils/form-validation';
+import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-tenants',
@@ -124,10 +124,20 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
               }
             </div>
             <div class="form-group">
-              <label>Initial Org Admin Password (min 8 chars) *</label>
-              <input type="password" formControlName="admin_password" />
+              <label>Initial Org Admin Password (min 8 chars, 1 uppercase, 1 number, 1 symbol) *</label>
+              <div class="password-wrapper">
+                <input [type]="showPassword() ? 'text' : 'password'" formControlName="admin_password" />
+                <button
+                  type="button"
+                  class="eye-btn"
+                  aria-label="Toggle password visibility"
+                  (click)="showPassword.set(!showPassword())"
+                >
+                  {{ showPassword() ? '🙈' : '👁' }}
+                </button>
+              </div>
               @if (form.controls.admin_password.touched && form.controls.admin_password.invalid) {
-                <span class="field-error">Password is required (minimum 8 characters).</span>
+                <span class="field-error">{{ passwordPolicyMsg }}</span>
               }
             </div>
             <button class="btn btn-primary" type="submit" [disabled]="submitting()">
@@ -148,6 +158,8 @@ export class TenantsComponent implements OnInit {
   readonly loading = signal(true);
   readonly submitting = signal(false);
   readonly showModal = signal(false);
+  readonly showPassword = signal(false);
+  readonly passwordPolicyMsg = PASSWORD_POLICY_MSG;
   readonly page = signal(1);
   readonly totalPages = signal(1);
   readonly total = signal(0);
@@ -162,7 +174,7 @@ export class TenantsComponent implements OnInit {
     contact_phone: [''],
     admin_name: ['', [Validators.required, Validators.minLength(2)]],
     admin_email: ['', [Validators.required, Validators.email]],
-    admin_password: ['', [Validators.required, Validators.minLength(8)]],
+    admin_password: ['', [Validators.required, Validators.pattern(STRONG_PASSWORD_PATTERN)]],
   });
 
   ngOnInit(): void {

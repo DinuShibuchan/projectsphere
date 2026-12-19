@@ -114,6 +114,35 @@ a {
   }
 }
 
+.password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  input {
+    padding-right: 2.6rem;
+  }
+
+  .eye-btn {
+    position: absolute;
+    right: 0.5rem;
+    background: transparent;
+    border: none;
+    color: var(--ps-text-muted);
+    cursor: pointer;
+    padding: 0.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+
+    &:hover {
+      color: var(--ps-text);
+      background: #f1f5f9;
+    }
+  }
+}
+
 .table-wrapper {
   width: 100%;
   overflow-x: auto;

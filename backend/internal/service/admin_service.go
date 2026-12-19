@@ -105,6 +105,9 @@ func (s *AdminService) ListTenants(ctx context.Context, q util.ListQuery, status
 
 // CreateTenantWithAdmin atomically creates a tenant organization and its initial ORG_ADMIN user.
 func (s *AdminService) CreateTenantWithAdmin(ctx context.Context, actorID uuid.UUID, req dto.CreateTenantRequest) (*dto.TenantResponse, error) {
+	if err := util.ValidatePasswordStrength(req.AdminPassword); err != nil {
+		return nil, err
+	}
 	slug := strings.ToLower(strings.TrimSpace(req.Slug))
 	adminEmail := strings.ToLower(strings.TrimSpace(req.AdminEmail))
 

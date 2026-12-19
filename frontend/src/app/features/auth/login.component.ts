@@ -31,7 +31,22 @@ import { AuthService } from '../../core/services/auth.service';
 
           <div class="form-group">
             <label for="password">Password</label>
-            <input id="password" type="password" formControlName="password" placeholder="Enter your password" />
+            <div class="password-wrapper">
+              <input
+                id="password"
+                [type]="showPassword() ? 'text' : 'password'"
+                formControlName="password"
+                placeholder="Enter your password"
+              />
+              <button
+                type="button"
+                class="eye-btn"
+                aria-label="Toggle password visibility"
+                (click)="showPassword.set(!showPassword())"
+              >
+                {{ showPassword() ? '🙈' : '👁' }}
+              </button>
+            </div>
             @if (form.controls.password.touched && form.controls.password.invalid) {
               <span class="field-error">Password must be at least 6 characters.</span>
             }
@@ -73,6 +88,7 @@ export class LoginComponent {
 
   readonly loading = signal(false);
   readonly errorMsg = signal('');
+  readonly showPassword = signal(false);
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],

@@ -121,6 +121,9 @@ func (s *OrgService) ListUsers(ctx context.Context, tenantID uuid.UUID, q util.L
 }
 
 func (s *OrgService) CreateUser(ctx context.Context, tenantID, actorID uuid.UUID, req dto.CreateUserRequest) (*dto.UserProfile, error) {
+	if err := util.ValidatePasswordStrength(req.Password); err != nil {
+		return nil, err
+	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	exists, err := s.client.User.Query().Where(user.EmailEqualFold(email)).Exist(ctx)
 	if err != nil {

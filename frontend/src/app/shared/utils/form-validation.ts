@@ -1,6 +1,10 @@
 import { FormGroup } from '@angular/forms';
 import { ToastService } from '../../core/services/toast.service';
 
+export const STRONG_PASSWORD_PATTERN = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+export const PASSWORD_POLICY_MSG =
+  'Password must be at least 8 characters and include 1 uppercase letter, 1 number, and 1 special symbol.';
+
 /**
  * Marks all controls as touched and displays a toast popup listing any missing
  * or invalid fields. Returns true if the form is valid, false otherwise.

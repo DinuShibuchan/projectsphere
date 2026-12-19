@@ -5,7 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
-import { validateFormWithToast } from '../../shared/utils/form-validation';
+import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-organization',
@@ -109,10 +109,20 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
                 }
               </div>
               <div class="form-group">
-                <label>Temporary Password (min 8 chars) *</label>
-                <input type="password" formControlName="password" />
+                <label>Temporary Password (min 8 chars, 1 uppercase, 1 number, 1 symbol) *</label>
+                <div class="password-wrapper">
+                  <input [type]="showPassword() ? 'text' : 'password'" formControlName="password" />
+                  <button
+                    type="button"
+                    class="eye-btn"
+                    aria-label="Toggle password visibility"
+                    (click)="showPassword.set(!showPassword())"
+                  >
+                    {{ showPassword() ? '🙈' : '👁' }}
+                  </button>
+                </div>
                 @if (userForm.controls.password.touched && userForm.controls.password.invalid) {
-                  <span class="field-error">Password is required (minimum 8 characters).</span>
+                  <span class="field-error">{{ passwordPolicyMsg }}</span>
                 }
               </div>
             }
@@ -147,6 +157,8 @@ export class OrganizationComponent implements OnInit {
   readonly users = signal<UserProfile[]>([]);
   readonly loading = signal(true);
   readonly showUserModal = signal(false);
+  readonly showPassword = signal(false);
+  readonly passwordPolicyMsg = PASSWORD_POLICY_MSG;
   readonly editingUserId = signal<string | null>(null);
   readonly page = signal(1);
   readonly totalPages = signal(1);
@@ -164,7 +176,7 @@ export class OrganizationComponent implements OnInit {
   readonly userForm = this.fb.nonNullable.group({
     full_name: ['', [Validators.required, Validators.minLength(2)]],
     email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.minLength(8)]],
+    password: ['', [Validators.pattern(STRONG_PASSWORD_PATTERN)]],
     role: ['TEAM_MEMBER', [Validators.required]],
   });
 
@@ -211,7 +223,7 @@ export class OrganizationComponent implements OnInit {
     this.editingUserId.set(null);
     this.userForm.reset({ full_name: '', email: '', password: '', role: 'TEAM_MEMBER' });
     this.userForm.controls.email.setValidators([Validators.required, Validators.email]);
-    this.userForm.controls.password.setValidators([Validators.required, Validators.minLength(8)]);
+    this.userForm.controls.password.setValidators([Validators.required, Validators.pattern(STRONG_PASSWORD_PATTERN)]);
     this.userForm.updateValueAndValidity();
     this.showUserModal.set(true);
   }

@@ -23,6 +23,22 @@ func TestHashAndVerifyPassword(t *testing.T) {
 	}
 }
 
+func TestValidatePasswordStrength(t *testing.T) {
+	valid := []string{"SecurePass@2026", "Admin#123", "Test!999A"}
+	for _, pw := range valid {
+		if err := ValidatePasswordStrength(pw); err != nil {
+			t.Fatalf("expected %q to pass, got %v", pw, err)
+		}
+	}
+
+	invalid := []string{"Sh@1", "lowercase@123", "NoDigits@Pass", "NoSpecial123A"}
+	for _, pw := range invalid {
+		if err := ValidatePasswordStrength(pw); err == nil {
+			t.Fatalf("expected %q to fail password strength validation", pw)
+		}
+	}
+}
+
 func TestGenerateAndParseToken(t *testing.T) {
 	uid := uuid.New()
 	tid := uuid.New()
