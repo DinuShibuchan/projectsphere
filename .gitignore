@@ -1,0 +1,22 @@
+# Environment
+.env
+backend/.env
+
+# Binaries & Build
+backend/bin/
+backend/tmp/
+frontend/dist/
+frontend/.angular/
+
+# Dependencies
+frontend/node_modules/
+
+# Uploads
+uploads/
+backend/uploads/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
