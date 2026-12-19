@@ -39,7 +39,7 @@ services:
       SEED_SUPER_ADMIN_PASSWORD: ${SEED_SUPER_ADMIN_PASSWORD:-SuperAdmin@123}
       SEED_SUPER_ADMIN_NAME: ${SEED_SUPER_ADMIN_NAME:-Platform Super Admin}
     ports:
-      - "8080:8080"
+      - "${BACKEND_PORT:-8080}:8080"
     volumes:
       - uploads_data:/app/uploads
 
@@ -52,7 +52,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "4200:80"
+      - "${FRONTEND_PORT:-4200}:80"
 
 volumes:
   postgres_data:

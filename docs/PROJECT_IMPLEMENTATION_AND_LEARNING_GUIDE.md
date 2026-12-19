@@ -12,7 +12,7 @@
 | Super Admin & Organization/User APIs | Implemented & Tested | Covered in `backend/tests/integration_security_test.go` |
 | Projects, Members, Tasks, Comments, Attachments, Notifications, Audit Logs | Implemented & Tested | Covered in `backend/tests/integration_security_test.go` (`TestMultiTenantIsolationRBACAndE2EWorkflow` & `TestTaskAttachmentUploadAndDownloadSecurity`) |
 | Angular 19 Standalone Frontend (Admin + Tenant Modules) | Implemented & Built | `ng build` succeeded (0 errors), `ng test` 4/4 specs passed |
-| Docker Compose + PostgreSQL 16 + Dockerfiles | Implemented (Pending Live Daemon) | `docker-compose.yml` & Dockerfiles created; Docker Desktop was not running on host during verification |
+| Docker Compose + PostgreSQL 16 + Dockerfiles | Implemented & Verified Live | `projectsphere-postgres` (healthy), `projectsphere-backend` (`8081->8080`, `/health` 200), and `projectsphere-frontend` (`4200->80`, 200) running cleanly |
 | GitHub Actions CI/CD & Swagger/OpenAPI | Implemented & Passed | `.github/workflows/ci.yml` passed on `main` (run `50527822170`); `backend/docs/swagger.json` generated |
 
 ---
