@@ -4,13 +4,14 @@ import { UserProfile } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
+import { SearchInputComponent } from '../../shared/components/search-input.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-organization',
   standalone: true,
-  imports: [ReactiveFormsModule, FormsModule, StatusBadgeComponent, PaginationComponent],
+  imports: [ReactiveFormsModule, FormsModule, StatusBadgeComponent, PaginationComponent, SearchInputComponent],
   template: `
     <div class="page-header">
       <div>
@@ -43,14 +44,16 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
 
     <div class="card">
       <div class="filters-bar">
-        <input type="text" [(ngModel)]="search" placeholder="Search name or email..." (keyup.enter)="loadUsers(1)" />
+        <app-search-input [(value)]="search" placeholder="Search name or email..." (search)="loadUsers(1)" />
         <select [(ngModel)]="roleFilter" (change)="loadUsers(1)">
           <option value="">All Roles</option>
           <option value="ORG_ADMIN">ORG_ADMIN</option>
           <option value="PROJECT_MANAGER">PROJECT_MANAGER</option>
           <option value="TEAM_MEMBER">TEAM_MEMBER</option>
         </select>
-        <button class="btn btn-secondary" (click)="loadUsers(1)">Filter</button>
+        @if (search || roleFilter) {
+          <button class="btn btn-secondary" (click)="search = ''; roleFilter = ''; loadUsers(1)">Remove Filter</button>
+        }
       </div>
 
       @if (loading()) {

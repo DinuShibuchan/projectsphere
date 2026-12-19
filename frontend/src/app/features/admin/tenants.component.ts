@@ -5,13 +5,14 @@ import { Tenant } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
+import { SearchInputComponent } from '../../shared/components/search-input.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-tenants',
   standalone: true,
-  imports: [ReactiveFormsModule, FormsModule, DatePipe, StatusBadgeComponent, PaginationComponent],
+  imports: [ReactiveFormsModule, FormsModule, DatePipe, StatusBadgeComponent, PaginationComponent, SearchInputComponent],
   template: `
     <div class="page-header">
       <div>
@@ -23,13 +24,15 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
 
     <div class="card">
       <div class="filters-bar">
-        <input type="text" [(ngModel)]="search" placeholder="Search name, slug, email..." (keyup.enter)="load(1)" />
+        <app-search-input [(value)]="search" placeholder="Search name, slug, email..." (search)="load(1)" />
         <select [(ngModel)]="statusFilter" (change)="load(1)">
           <option value="">All Statuses</option>
           <option value="ACTIVE">ACTIVE</option>
           <option value="SUSPENDED">SUSPENDED</option>
         </select>
-        <button class="btn btn-secondary" (click)="load(1)">Search</button>
+        @if (search || statusFilter) {
+          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; load(1)">Remove Filter</button>
+        }
       </div>
 
       @if (loading()) {

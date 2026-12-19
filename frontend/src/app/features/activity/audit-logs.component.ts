@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { AuditLogItem } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
+import { SearchInputComponent } from '../../shared/components/search-input.component';
 
 @Component({
   selector: 'app-audit-logs',
   standalone: true,
-  imports: [DatePipe, FormsModule, PaginationComponent],
+  imports: [DatePipe, FormsModule, PaginationComponent, SearchInputComponent],
   template: `
     <div class="page-header">
       <div>
@@ -19,8 +20,10 @@ import { PaginationComponent } from '../../shared/components/pagination.componen
 
     <div class="card">
       <div class="filters-bar">
-        <input type="text" [(ngModel)]="search" placeholder="Filter by action or entity..." (keyup.enter)="load(1)" />
-        <button class="btn btn-secondary" (click)="load(1)">Filter</button>
+        <app-search-input [(value)]="search" placeholder="Filter by action or entity..." (search)="load(1)" />
+        @if (search) {
+          <button class="btn btn-secondary" (click)="search = ''; load(1)">Remove Filter</button>
+        }
       </div>
 
       @if (loading()) {
