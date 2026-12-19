@@ -83,16 +83,25 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </div>
           <form [formGroup]="form" (ngSubmit)="createTenant()">
             <div class="form-group">
-              <label>Organization Name</label>
+              <label>Organization Name *</label>
               <input formControlName="name" placeholder="Acme Corp" />
+              @if (form.controls.name.touched && form.controls.name.invalid) {
+                <span class="field-error">Organization Name is required (min 2 characters).</span>
+              }
             </div>
             <div class="form-group">
-              <label>Slug (alphanumeric, unique)</label>
+              <label>Slug (alphanumeric, unique) *</label>
               <input formControlName="slug" placeholder="acmecorp" />
+              @if (form.controls.slug.touched && form.controls.slug.invalid) {
+                <span class="field-error">Slug is required and must be alphanumeric (no spaces/symbols).</span>
+              }
             </div>
             <div class="form-group">
-              <label>Contact Email</label>
+              <label>Contact Email *</label>
               <input type="email" formControlName="contact_email" placeholder="contact@acme.com" />
+              @if (form.controls.contact_email.touched && form.controls.contact_email.invalid) {
+                <span class="field-error">A valid Contact Email is required.</span>
+              }
             </div>
             <div class="form-group">
               <label>Contact Phone</label>
@@ -100,16 +109,25 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
             </div>
             <hr />
             <div class="form-group">
-              <label>Initial Org Admin Name</label>
+              <label>Initial Org Admin Name *</label>
               <input formControlName="admin_name" placeholder="Jane Doe" />
+              @if (form.controls.admin_name.touched && form.controls.admin_name.invalid) {
+                <span class="field-error">Initial Org Admin Name is required (min 2 characters).</span>
+              }
             </div>
             <div class="form-group">
-              <label>Initial Org Admin Email</label>
+              <label>Initial Org Admin Email *</label>
               <input type="email" formControlName="admin_email" placeholder="jane@acme.com" />
+              @if (form.controls.admin_email.touched && form.controls.admin_email.invalid) {
+                <span class="field-error">A valid Initial Org Admin Email is required.</span>
+              }
             </div>
             <div class="form-group">
-              <label>Initial Org Admin Password (min 8 chars)</label>
+              <label>Initial Org Admin Password (min 8 chars) *</label>
               <input type="password" formControlName="admin_password" />
+              @if (form.controls.admin_password.touched && form.controls.admin_password.invalid) {
+                <span class="field-error">Password is required (minimum 8 characters).</span>
+              }
             </div>
             <button class="btn btn-primary" type="submit" [disabled]="submitting()">
               {{ submitting() ? 'Creating...' : 'Create Organization' }}
@@ -167,6 +185,18 @@ export class TenantsComponent implements OnInit {
   createTenant(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      const labels: Record<string, string> = {
+        name: 'Organization Name',
+        slug: 'Slug',
+        contact_email: 'Contact Email',
+        admin_name: 'Initial Org Admin Name',
+        admin_email: 'Initial Org Admin Email',
+        admin_password: 'Initial Org Admin Password',
+      };
+      const missing = Object.entries(labels)
+        .filter(([key]) => this.form.get(key)?.invalid)
+        .map(([, label]) => label);
+      this.toast.error(`Missing or invalid field(s): ${missing.join(', ')}`);
       return;
     }
     this.submitting.set(true);
