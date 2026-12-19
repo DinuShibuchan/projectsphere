@@ -1,0 +1,385 @@
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
+import { Project, Task, TaskAttachment, TaskComment, TaskStatus, UserProfile } from '../../core/models/api.models';
+import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
+import { PaginationComponent } from '../../shared/components/pagination.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+
+@Component({
+  selector: 'app-tasks',
+  standalone: true,
+  imports: [ReactiveFormsModule, FormsModule, DatePipe, StatusBadgeComponent, PaginationComponent],
+  template: `
+    <div class="page-header">
+      <div>
+        <h1>{{ myOnly ? 'My Tasks' : 'All Tasks' }}</h1>
+        <p>{{ myOnly ? 'Track and update tasks assigned to you' : 'Manage tasks, assignments, comments, and deliverables' }}</p>
+      </div>
+      @if (canManage() && !myOnly) {
+        <button class="btn btn-primary" (click)="openNewTask()">+ New Task</button>
+      }
+    </div>
+
+    <div class="card">
+      <div class="filters-bar">
+        <input type="text" [(ngModel)]="search" placeholder="Search tasks..." (keyup.enter)="load(1)" />
+        <select [(ngModel)]="statusFilter" (change)="load(1)">
+          <option value="">All Statuses</option>
+          <option value="TODO">TODO</option>
+          <option value="IN_PROGRESS">IN_PROGRESS</option>
+          <option value="IN_REVIEW">IN_REVIEW</option>
+          <option value="DONE">DONE</option>
+        </select>
+        <select [(ngModel)]="priorityFilter" (change)="load(1)">
+          <option value="">All Priorities</option>
+          <option value="LOW">LOW</option>
+          <option value="MEDIUM">MEDIUM</option>
+          <option value="HIGH">HIGH</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+        <button class="btn btn-secondary" (click)="load(1)">Search</button>
+      </div>
+
+      @if (loading()) {
+        <div class="state-box">Loading tasks...</div>
+      } @else if (tasks().length === 0) {
+        <div class="state-box">No tasks found.</div>
+      } @else {
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Project</th>
+                <th>Assignee</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Due Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (t of tasks(); track t.id) {
+                <tr>
+                  <td><strong>{{ t.title }}</strong></td>
+                  <td>{{ t.project_name || '-' }}</td>
+                  <td>{{ t.assignee_name || 'Unassigned' }}</td>
+                  <td><app-status-badge [value]="t.priority" /></td>
+                  <td>
+                    <select [ngModel]="t.status" (ngModelChange)="changeStatus(t, $event)" class="status-select">
+                      <option value="TODO">TODO</option>
+                      <option value="IN_PROGRESS">IN_PROGRESS</option>
+                      <option value="IN_REVIEW">IN_REVIEW</option>
+                      <option value="DONE">DONE</option>
+                    </select>
+                  </td>
+                  <td>{{ t.due_date ? (t.due_date | date:'mediumDate') : '-' }}</td>
+                  <td style="display:flex; gap:0.4rem;">
+                    <button class="btn btn-secondary btn-sm" (click)="openDetail(t)">Details</button>
+                    @if (canManage()) {
+                      <button class="btn btn-danger btn-sm" (click)="deleteTask(t)">Delete</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <app-pagination [page]="page()" [totalPages]="totalPages()" [total]="total()" (pageChange)="load($event)" />
+      }
+    </div>
+
+    @if (showCreateModal()) {
+      <div class="modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2>Create Task</h2>
+            <button class="btn btn-secondary btn-sm" (click)="showCreateModal.set(false)">Close</button>
+          </div>
+          <form [formGroup]="form" (ngSubmit)="createTask()">
+            <div class="form-group">
+              <label>Project</label>
+              <select formControlName="project_id">
+                <option value="">Select project...</option>
+                @for (p of projects(); track p.id) {
+                  <option [value]="p.id">{{ p.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Task Title</label>
+              <input formControlName="title" />
+            </div>
+            <div class="form-group">
+              <label>Description</label>
+              <textarea rows="3" formControlName="description"></textarea>
+            </div>
+            <div class="form-group">
+              <label>Priority</label>
+              <select formControlName="priority">
+                <option value="LOW">LOW</option>
+                <option value="MEDIUM">MEDIUM</option>
+                <option value="HIGH">HIGH</option>
+                <option value="CRITICAL">CRITICAL</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Assignee</label>
+              <select formControlName="assignee_id">
+                <option value="">Unassigned</option>
+                @for (u of orgUsers(); track u.id) {
+                  <option [value]="u.id">{{ u.full_name }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Due Date</label>
+              <input type="date" formControlName="due_date" />
+            </div>
+            <button class="btn btn-primary" type="submit">Create Task</button>
+          </form>
+        </div>
+      </div>
+    }
+
+    @if (activeTask()) {
+      <div class="modal-backdrop">
+        <div class="modal-card" style="max-width: 660px;">
+          <div class="modal-header">
+            <h2>{{ activeTask()!.title }}</h2>
+            <button class="btn btn-secondary btn-sm" (click)="activeTask.set(null)">Close</button>
+          </div>
+          <p style="color:var(--ps-text-muted)">{{ activeTask()!.description || 'No description provided.' }}</p>
+
+          <hr />
+          <h3>Comments</h3>
+          <div class="comments-list">
+            @for (c of comments(); track c.id) {
+              <div class="comment-item">
+                <strong>{{ c.author_name }}</strong>
+                <span class="comment-date">{{ c.created_at | date:'short' }}</span>
+                <div>{{ c.body }}</div>
+              </div>
+            } @empty {
+              <div style="color:var(--ps-text-muted); margin-bottom:0.75rem;">No comments yet.</div>
+            }
+          </div>
+          <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
+            <input type="text" [(ngModel)]="newComment" placeholder="Write a comment..." style="flex:1; padding:0.5rem; border:1px solid var(--ps-border); border-radius:8px;" />
+            <button class="btn btn-primary btn-sm" (click)="postComment()" [disabled]="!newComment.trim()">Post</button>
+          </div>
+
+          <hr />
+          <h3>Attachments</h3>
+          <div style="margin-bottom:0.75rem;">
+            <input type="file" (change)="onFileSelected($event)" />
+          </div>
+          @for (a of attachments(); track a.id) {
+            <div class="attachment-row">
+              <span>{{ a.original_name }} ({{ (a.size_bytes / 1024).toFixed(1) }} KB)</span>
+              <div style="display:flex; gap:0.4rem;">
+                <button class="btn btn-secondary btn-sm" (click)="downloadAttachment(a)">Download</button>
+                <button class="btn btn-danger btn-sm" (click)="deleteAttachment(a)">Delete</button>
+              </div>
+            </div>
+          } @empty {
+            <div style="color:var(--ps-text-muted);">No attachments uploaded.</div>
+          }
+        </div>
+      </div>
+    }
+  `,
+  styles: [`
+    .status-select {
+      padding: 0.25rem 0.5rem;
+      border: 1px solid var(--ps-border);
+      border-radius: 6px;
+      font-size: 0.8rem;
+      background: #fff;
+    }
+    .comments-list { max-height: 180px; overflow-y: auto; margin-bottom: 0.75rem; }
+    .comment-item { padding: 0.5rem 0; border-bottom: 1px solid var(--ps-border); }
+    .comment-date { font-size: 0.75rem; color: var(--ps-text-muted); margin-left: 0.5rem; }
+    .attachment-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 0.45rem 0; border-bottom: 1px solid var(--ps-border);
+    }
+  `],
+})
+export class TasksComponent implements OnInit {
+  private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly fb = inject(FormBuilder);
+  private readonly toast = inject(ToastService);
+
+  myOnly = false;
+  readonly tasks = signal<Task[]>([]);
+  readonly projects = signal<Project[]>([]);
+  readonly orgUsers = signal<UserProfile[]>([]);
+  readonly activeTask = signal<Task | null>(null);
+  readonly comments = signal<TaskComment[]>([]);
+  readonly attachments = signal<TaskAttachment[]>([]);
+  readonly loading = signal(true);
+  readonly showCreateModal = signal(false);
+  readonly page = signal(1);
+  readonly totalPages = signal(1);
+  readonly total = signal(0);
+
+  search = '';
+  statusFilter = '';
+  priorityFilter = '';
+  newComment = '';
+
+  readonly form = this.fb.nonNullable.group({
+    project_id: ['', Validators.required],
+    title: ['', [Validators.required, Validators.minLength(2)]],
+    description: [''],
+    priority: ['MEDIUM'],
+    assignee_id: [''],
+    due_date: [''],
+  });
+
+  canManage(): boolean {
+    return this.auth.hasAnyRole(['ORG_ADMIN', 'PROJECT_MANAGER']);
+  }
+
+  ngOnInit(): void {
+    this.myOnly = !!this.route.snapshot.data['myOnly'];
+    this.load(1);
+    if (this.canManage() && !this.myOnly) {
+      this.api.getProjects({ page: 1, page_size: 100 }).subscribe({
+        next: (res) => this.projects.set(res.data),
+      });
+      this.api.getUsers({ page: 1, page_size: 100 }).subscribe({
+        next: (res) => this.orgUsers.set(res.data),
+      });
+    }
+  }
+
+  load(p: number): void {
+    this.loading.set(true);
+    this.api
+      .getTasks(
+        { page: p, page_size: 10, search: this.search, status: this.statusFilter, priority: this.priorityFilter },
+        this.myOnly
+      )
+      .subscribe({
+        next: (res) => {
+          this.tasks.set(res.data);
+          this.page.set(res.meta.page);
+          this.totalPages.set(res.meta.total_pages);
+          this.total.set(res.meta.total);
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false),
+      });
+  }
+
+  openNewTask(): void {
+    this.form.reset({ project_id: '', title: '', description: '', priority: 'MEDIUM', assignee_id: '', due_date: '' });
+    this.showCreateModal.set(true);
+  }
+
+  createTask(): void {
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    const v = this.form.getRawValue();
+    const payload: Record<string, unknown> = {
+      title: v.title,
+      description: v.description,
+      priority: v.priority,
+      assignee_id: v.assignee_id || null,
+      due_date: v.due_date ? new Date(v.due_date).toISOString() : null,
+    };
+    this.api.createTask(v.project_id, payload).subscribe({
+      next: () => {
+        this.toast.success('Task created.');
+        this.showCreateModal.set(false);
+        this.load(1);
+      },
+      error: (err) => this.toast.error(err.error?.error?.message || 'Failed to create task'),
+    });
+  }
+
+  changeStatus(t: Task, status: TaskStatus): void {
+    this.api.updateTaskStatus(t.id, status).subscribe({
+      next: (res) => {
+        this.toast.success('Task status updated.');
+        this.tasks.update((list) => list.map((item) => (item.id === t.id ? res.data : item)));
+      },
+      error: () => this.load(this.page()),
+    });
+  }
+
+  deleteTask(t: Task): void {
+    if (!confirm(`Delete task "${t.title}"?`)) return;
+    this.api.deleteTask(t.id).subscribe({
+      next: () => {
+        this.toast.success('Task deleted.');
+        this.load(this.page());
+      },
+    });
+  }
+
+  openDetail(t: Task): void {
+    this.activeTask.set(t);
+    this.api.getComments(t.id).subscribe({ next: (res) => this.comments.set(res.data) });
+    this.api.getAttachments(t.id).subscribe({ next: (res) => this.attachments.set(res.data) });
+  }
+
+  postComment(): void {
+    const t = this.activeTask();
+    if (!t || !this.newComment.trim()) return;
+    this.api.addComment(t.id, this.newComment).subscribe({
+      next: (res) => {
+        this.comments.update((list) => [...list, res.data]);
+        this.newComment = '';
+        this.toast.success('Comment posted.');
+      },
+    });
+  }
+
+  onFileSelected(event: Event): void {
+    const t = this.activeTask();
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!t || !file) return;
+    this.api.uploadAttachment(t.id, file).subscribe({
+      next: (res) => {
+        this.attachments.update((list) => [res.data, ...list]);
+        this.toast.success('File uploaded.');
+        input.value = '';
+      },
+      error: (err) => this.toast.error(err.error?.error?.message || 'Upload failed'),
+    });
+  }
+
+  downloadAttachment(a: TaskAttachment): void {
+    this.api.downloadAttachment(a.id).subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = a.original_name;
+        link.click();
+        URL.revokeObjectURL(url);
+      },
+    });
+  }
+
+  deleteAttachment(a: TaskAttachment): void {
+    this.api.deleteAttachment(a.id).subscribe({
+      next: () => {
+        this.attachments.update((list) => list.filter((x) => x.id !== a.id));
+        this.toast.success('Attachment deleted.');
+      },
+    });
+  }
+}
