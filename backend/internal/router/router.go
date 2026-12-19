@@ -63,6 +63,7 @@ func Setup(client *ent.Client, db *sql.DB, cfg *config.Config) *gin.Engine {
 		{
 			auth.POST("/auth/logout", authH.Logout)
 			auth.GET("/auth/me", authH.Me)
+			auth.PATCH("/auth/password", authH.ChangePassword)
 
 			// Platform Super Admin ONLY (blocked from tenant business records)
 			admin := auth.Group("/admin")

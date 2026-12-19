@@ -5,6 +5,7 @@ import { AuditLogItem } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { SearchInputComponent } from '../../shared/components/search-input.component';
+import { exportToCsv } from '../../shared/utils/csv-export';
 
 @Component({
   selector: 'app-audit-logs',
@@ -16,6 +17,7 @@ import { SearchInputComponent } from '../../shared/components/search-input.compo
         <h1>Audit Logs</h1>
         <p>Authorized activity history across your organization workspace</p>
       </div>
+      <button class="btn btn-secondary" (click)="exportCsv()" [disabled]="logs().length === 0">Export CSV</button>
     </div>
 
     <div class="card">
@@ -78,5 +80,13 @@ export class AuditLogsComponent implements OnInit {
       },
       error: () => this.loading.set(false),
     });
+  }
+
+  exportCsv(): void {
+    exportToCsv(
+      'projectsphere-audit-logs.csv',
+      ['Action', 'Entity', 'Actor', 'Timestamp'],
+      this.logs().map((l) => [l.action, l.entity_type, l.actor_name || 'System', l.created_at])
+    );
   }
 }

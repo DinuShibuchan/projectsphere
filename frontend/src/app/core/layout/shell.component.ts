@@ -42,6 +42,7 @@ import { NotificationStoreService } from '../services/notification-store.service
               <a routerLink="/organization" routerLinkActive="active">Organization & Users</a>
             }
           }
+          <a routerLink="/profile" routerLinkActive="active">My Profile</a>
         </nav>
 
         <div class="sidebar-footer">

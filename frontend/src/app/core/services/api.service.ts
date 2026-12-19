@@ -24,6 +24,13 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly base = environment.apiUrl;
 
+  changePassword(currentPassword: string, newPassword: string): Observable<ApiEnvelope<{ message: string }>> {
+    return this.http.patch<ApiEnvelope<{ message: string }>>(`${this.base}/auth/password`, {
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+  }
+
   // --- Platform Super Admin ---
   getAdminDashboard(): Observable<ApiEnvelope<AdminDashboard>> {
     return this.http.get<ApiEnvelope<AdminDashboard>>(`${this.base}/admin/dashboard`);

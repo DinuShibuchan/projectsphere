@@ -69,6 +69,10 @@ export const routes: Routes = [
         canActivate: [roleGuard(['ORG_ADMIN', 'PROJECT_MANAGER'])],
         loadComponent: () => import('./features/activity/audit-logs.component').then((m) => m.AuditLogsComponent),
       },
+      {
+        path: 'profile',
+        loadComponent: () => import('./features/auth/profile.component').then((m) => m.ProfileComponent),
+      },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
     ],
   },

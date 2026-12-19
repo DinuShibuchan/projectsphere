@@ -76,3 +76,21 @@ func (h *AuthHandler) Me(c *gin.Context) {
 	}
 	util.OK(c, profile)
 }
+
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	userID, ok := middleware.MustUserID(c)
+	if !ok {
+		util.HandleError(c, domain.NewUnauthorizedError("Authentication required"))
+		return
+	}
+	var req dto.ChangePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		util.HandleError(c, domain.NewValidationError(err.Error()))
+		return
+	}
+	if err := h.authSvc.ChangePassword(c.Request.Context(), userID, req); err != nil {
+		util.HandleError(c, err)
+		return
+	}
+	util.OK(c, gin.H{"message": "Password updated successfully"})
+}

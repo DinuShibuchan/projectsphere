@@ -98,3 +98,25 @@ func (s *AuthService) GetMe(ctx context.Context, userID uuid.UUID) (*dto.UserPro
 		CreatedAt:  u.CreatedAt,
 	}, nil
 }
+
+func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, req dto.ChangePasswordRequest) error {
+	if err := util.ValidatePasswordStrength(req.NewPassword); err != nil {
+		return err
+	}
+	u, err := s.client.User.Get(ctx, userID)
+	if err != nil {
+		return domain.NewNotFoundError("User not found")
+	}
+	if !util.VerifyPassword(req.CurrentPassword, u.PasswordHash) {
+		return domain.NewUnauthorizedError("Current password is incorrect")
+	}
+	newHash, err := util.HashPassword(req.NewPassword)
+	if err != nil {
+		return err
+	}
+	if _, err := u.Update().SetPasswordHash(newHash).Save(ctx); err != nil {
+		return err
+	}
+	_ = RecordAudit(ctx, s.client, u.TenantID, &u.ID, "USER_PASSWORD_CHANGED", "USER", &u.ID, nil)
+	return nil
+}

@@ -9,6 +9,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { SearchInputComponent } from '../../shared/components/search-input.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { exportToCsv } from '../../shared/utils/csv-export';
 import { validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
@@ -21,9 +22,15 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
         <h1>{{ myOnly ? 'My Tasks' : 'All Tasks' }}</h1>
         <p>{{ myOnly ? 'Track and update tasks assigned to you' : 'Manage tasks, assignments, comments, and deliverables' }}</p>
       </div>
-      @if (canManage() && !myOnly) {
-        <button class="btn btn-primary" (click)="openNewTask()">+ New Task</button>
-      }
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button class="btn btn-secondary" (click)="viewMode.set(viewMode() === 'table' ? 'board' : 'table')">
+          {{ viewMode() === 'table' ? 'Kanban Board' : 'Table View' }}
+        </button>
+        <button class="btn btn-secondary" (click)="exportCsv()" [disabled]="tasks().length === 0">Export CSV</button>
+        @if (canManage() && !myOnly) {
+          <button class="btn btn-primary" (click)="openNewTask()">+ New Task</button>
+        }
+      </div>
     </div>
 
     <div class="card">
@@ -56,6 +63,38 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
         <div class="state-box">Loading tasks...</div>
       } @else if (tasks().length === 0) {
         <div class="state-box">No tasks found.</div>
+      } @else if (viewMode() === 'board') {
+        <div class="kanban-board">
+          @for (col of kanbanColumns; track col) {
+            <div class="kanban-col">
+              <div class="kanban-col-header">
+                <span>{{ col.replace('_', ' ') }}</span>
+                <span class="col-count">{{ tasksByStatus(col).length }}</span>
+              </div>
+              @for (t of tasksByStatus(col); track t.id) {
+                <div class="kanban-card">
+                  <div class="kanban-card-top">
+                    <app-status-badge [value]="t.priority" />
+                    <small style="color:var(--ps-text-muted)">{{ t.project_name || '' }}</small>
+                  </div>
+                  <div class="kanban-title" (click)="openDetail(t)">{{ t.title }}</div>
+                  <div class="kanban-meta">{{ t.assignee_name || 'Unassigned' }}</div>
+                  <div class="kanban-actions">
+                    <select [ngModel]="t.status" (ngModelChange)="changeStatus(t, $event)" class="status-select">
+                      <option value="TODO">TODO</option>
+                      <option value="IN_PROGRESS">IN_PROGRESS</option>
+                      <option value="IN_REVIEW">IN_REVIEW</option>
+                      <option value="DONE">DONE</option>
+                    </select>
+                    <button class="btn btn-secondary btn-sm" (click)="openDetail(t)">Details</button>
+                  </div>
+                </div>
+              } @empty {
+                <div class="kanban-empty">No tasks</div>
+              }
+            </div>
+          }
+        </div>
       } @else {
         <div class="table-wrapper">
           <table class="data-table">
@@ -238,6 +277,39 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
       display: flex; justify-content: space-between; align-items: center;
       padding: 0.45rem 0; border-bottom: 1px solid var(--ps-border);
     }
+    .kanban-board {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    .kanban-col {
+      background: #f8fafc;
+      border: 1px solid var(--ps-border);
+      border-radius: 10px;
+      padding: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .kanban-col-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 700; font-size: 0.8rem; color: var(--ps-text-muted);
+    }
+    .col-count {
+      background: #e2e8f0; color: var(--ps-text); border-radius: 999px;
+      padding: 0.1rem 0.5rem; font-size: 0.75rem;
+    }
+    .kanban-card {
+      background: #fff; border: 1px solid var(--ps-border); border-radius: 8px;
+      padding: 0.75rem; box-shadow: var(--ps-shadow);
+      display: flex; flex-direction: column; gap: 0.45rem;
+    }
+    .kanban-card-top { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
+    .kanban-title { font-weight: 600; cursor: pointer; color: var(--ps-primary); }
+    .kanban-meta { font-size: 0.78rem; color: var(--ps-text-muted); }
+    .kanban-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-top: 0.25rem; }
+    .kanban-empty { text-align: center; color: var(--ps-text-muted); font-size: 0.82rem; padding: 1rem 0; }
   `],
 })
 export class TasksComponent implements OnInit {
@@ -258,6 +330,8 @@ export class TasksComponent implements OnInit {
   readonly submitting = signal(false);
   readonly showCreateModal = signal(false);
   readonly editingTaskId = signal<string | null>(null);
+  readonly viewMode = signal<'table' | 'board'>('table');
+  readonly kanbanColumns: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
   readonly page = signal(1);
   readonly totalPages = signal(1);
   readonly total = signal(0);
@@ -285,6 +359,12 @@ export class TasksComponent implements OnInit {
   ngOnInit(): void {
     this.myOnly = !!this.route.snapshot.data['myOnly'];
     this.load(1);
+    const taskId = this.route.snapshot.queryParamMap.get('taskId');
+    if (taskId) {
+      this.api.getTask(taskId).subscribe({
+        next: (res) => this.openDetail(res.data),
+      });
+    }
     if (this.canManage()) {
       this.api.getProjects({ page: 1, page_size: 100 }).subscribe({
         next: (res) => this.projects.set(res.data),
@@ -312,6 +392,25 @@ export class TasksComponent implements OnInit {
         },
         error: () => this.loading.set(false),
       });
+  }
+
+  tasksByStatus(status: TaskStatus): Task[] {
+    return this.tasks().filter((t) => t.status === status);
+  }
+
+  exportCsv(): void {
+    exportToCsv(
+      'projectsphere-tasks.csv',
+      ['Title', 'Project', 'Assignee', 'Priority', 'Status', 'Due Date'],
+      this.tasks().map((t) => [
+        t.title,
+        t.project_name || '',
+        t.assignee_name || 'Unassigned',
+        t.priority,
+        t.status,
+        t.due_date ? t.due_date.slice(0, 10) : '',
+      ])
+    );
   }
 
   openNewTask(): void {

@@ -29,6 +29,11 @@ type LoginResponse struct {
 	User  UserProfile `json:"user"`
 }
 
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required"`
+	NewPassword     string `json:"new_password" binding:"required,min=8,max=72"`
+}
+
 // --- Super Admin / Tenants ---
 
 type CreateTenantRequest struct {

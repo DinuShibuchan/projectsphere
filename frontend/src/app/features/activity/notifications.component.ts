@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { NotificationItem } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { NotificationStoreService } from '../../core/services/notification-store.service';
@@ -26,7 +27,7 @@ import { ToastService } from '../../core/services/toast.service';
       } @else {
         @for (n of items(); track n.id) {
           <div class="notif-row" [class.unread]="!n.is_read">
-            <div>
+            <div [class.clickable]="!!n.entity_id" (click)="openNotification(n)">
               <strong>{{ n.title }}</strong>
               <div>{{ n.message }}</div>
               <small style="color:var(--ps-text-muted)">{{ n.created_at | date:'medium' }}</small>
@@ -45,10 +46,12 @@ import { ToastService } from '../../core/services/toast.service';
       padding: 0.85rem; border-bottom: 1px solid var(--ps-border); border-radius: 6px;
       &.unread { background: var(--ps-primary-soft); }
     }
+    .clickable { cursor: pointer; &:hover strong { color: var(--ps-primary); text-decoration: underline; } }
   `],
 })
 export class NotificationsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly router = inject(Router);
   private readonly notifStore = inject(NotificationStoreService);
   private readonly toast = inject(ToastService);
   readonly loading = signal(true);
@@ -67,6 +70,14 @@ export class NotificationsComponent implements OnInit {
       },
       error: () => this.loading.set(false),
     });
+  }
+
+  openNotification(n: NotificationItem): void {
+    if (!n.entity_id) return;
+    if (!n.is_read) {
+      this.markRead(n);
+    }
+    void this.router.navigate(['/tasks'], { queryParams: { taskId: n.entity_id } });
   }
 
   markRead(n: NotificationItem): void {

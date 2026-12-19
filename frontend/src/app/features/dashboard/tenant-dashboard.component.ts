@@ -36,10 +36,10 @@ import { ApiService } from '../../core/services/api.service';
           <div class="stat-label">Total Tasks</div>
           <div class="stat-value">{{ data()!.total_tasks }}</div>
         </div>
-        <div class="stat-card">
+        <a class="stat-card" routerLink="/tasks" style="color:inherit; display:block;">
           <div class="stat-label">Overdue Tasks</div>
           <div class="stat-value" style="color: var(--ps-danger)">{{ data()!.overdue_tasks }}</div>
-        </div>
+        </a>
       </div>
 
       <div class="dashboard-cols">

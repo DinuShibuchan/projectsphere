@@ -302,11 +302,19 @@ func TestTaskAttachmentUploadAndDownloadSecurity(t *testing.T) {
 	bobTok := loginUser(t, h, "bob@file.test", "Password@123")
 
 	recProj := doJSON(t, h, http.MethodPost, "/api/v1/projects", aliceTok, map[string]any{"name": "Docs"})
-	var proj struct{ Data struct{ ID string `json:"id"` } `json:"data"` }
+	var proj struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
 	_ = json.Unmarshal(recProj.Body.Bytes(), &proj)
 
 	recTask := doJSON(t, h, http.MethodPost, "/api/v1/projects/"+proj.Data.ID+"/tasks", aliceTok, map[string]any{"title": "Deliverable"})
-	var tsk struct{ Data struct{ ID string `json:"id"` } `json:"data"` }
+	var tsk struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
 	_ = json.Unmarshal(recTask.Body.Bytes(), &tsk)
 
 	upload := func(tok, fname string, content []byte) *httptest.ResponseRecorder {
@@ -328,7 +336,11 @@ func TestTaskAttachmentUploadAndDownloadSecurity(t *testing.T) {
 	if recUp.Code != http.StatusCreated {
 		t.Fatalf("expected 201 on valid upload, got %d: %s", recUp.Code, recUp.Body.String())
 	}
-	var att struct{ Data struct{ ID string `json:"id"` } `json:"data"` }
+	var att struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
 	_ = json.Unmarshal(recUp.Body.Bytes(), &att)
 
 	// Invalid executable bytes must be rejected
@@ -362,4 +374,37 @@ func TestTaskAttachmentUploadAndDownloadSecurity(t *testing.T) {
 	if recUnauth.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 on unauthenticated download, got %d", recUnauth.Code)
 	}
+}
+
+func TestChangePasswordFlow(t *testing.T) {
+	_, h, cfg := setupTestServer(t)
+	tok := loginUser(t, h, cfg.SeedSuperAdminEmail, cfg.SeedSuperAdminPass)
+
+	// Weak new password must be rejected
+	recWeak := doJSON(t, h, http.MethodPatch, "/api/v1/auth/password", tok, map[string]string{
+		"current_password": cfg.SeedSuperAdminPass,
+		"new_password":     "weakpass",
+	})
+	if recWeak.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on weak password, got %d", recWeak.Code)
+	}
+
+	// Wrong current password must return 401
+	recWrong := doJSON(t, h, http.MethodPatch, "/api/v1/auth/password", tok, map[string]string{
+		"current_password": "Wrong@123",
+		"new_password":     "NewStrong@123",
+	})
+	if recWrong.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on wrong current password, got %d", recWrong.Code)
+	}
+
+	// Valid password change succeeds and new password works for login
+	recOK := doJSON(t, h, http.MethodPatch, "/api/v1/auth/password", tok, map[string]string{
+		"current_password": cfg.SeedSuperAdminPass,
+		"new_password":     "NewStrong@123",
+	})
+	if recOK.Code != http.StatusOK {
+		t.Fatalf("expected 200 on password change, got %d: %s", recOK.Code, recOK.Body.String())
+	}
+	_ = loginUser(t, h, cfg.SeedSuperAdminEmail, "NewStrong@123")
 }
