@@ -95,6 +95,10 @@ export class LoginComponent {
       },
       error: (err) => {
         this.loading.set(false);
+        if (err.status === 0) {
+          this.errorMsg.set('Cannot reach the API server. Please check your connection.');
+          return;
+        }
         this.errorMsg.set(err.error?.error?.message || 'Invalid email or password');
       },
     });
