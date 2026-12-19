@@ -6,6 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-tenants',
@@ -183,22 +184,19 @@ export class TenantsComponent implements OnInit {
   }
 
   createTenant(): void {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      const labels: Record<string, string> = {
+    const valid = validateFormWithToast(
+      this.form,
+      {
         name: 'Organization Name',
         slug: 'Slug',
         contact_email: 'Contact Email',
         admin_name: 'Initial Org Admin Name',
         admin_email: 'Initial Org Admin Email',
         admin_password: 'Initial Org Admin Password',
-      };
-      const missing = Object.entries(labels)
-        .filter(([key]) => this.form.get(key)?.invalid)
-        .map(([, label]) => label);
-      this.toast.error(`Missing or invalid field(s): ${missing.join(', ')}`);
-      return;
-    }
+      },
+      this.toast
+    );
+    if (!valid) return;
     this.submitting.set(true);
     this.api.createTenant(this.form.getRawValue()).subscribe({
       next: () => {

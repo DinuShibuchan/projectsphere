@@ -8,6 +8,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-tasks',
@@ -102,17 +103,23 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </div>
           <form [formGroup]="form" (ngSubmit)="createTask()">
             <div class="form-group">
-              <label>Project</label>
+              <label>Project *</label>
               <select formControlName="project_id">
                 <option value="">Select project...</option>
                 @for (p of projects(); track p.id) {
                   <option [value]="p.id">{{ p.name }}</option>
                 }
               </select>
+              @if (form.controls.project_id.touched && form.controls.project_id.invalid) {
+                <span class="field-error">Please select a Project.</span>
+              }
             </div>
             <div class="form-group">
-              <label>Task Title</label>
+              <label>Task Title *</label>
               <input formControlName="title" />
+              @if (form.controls.title.touched && form.controls.title.invalid) {
+                <span class="field-error">Task Title is required (min 2 characters).</span>
+              }
             </div>
             <div class="form-group">
               <label>Description</label>
@@ -286,10 +293,12 @@ export class TasksComponent implements OnInit {
   }
 
   createTask(): void {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      return;
-    }
+    const valid = validateFormWithToast(
+      this.form,
+      { project_id: 'Project', title: 'Task Title', priority: 'Priority' },
+      this.toast
+    );
+    if (!valid) return;
     const v = this.form.getRawValue();
     const payload: Record<string, unknown> = {
       title: v.title,

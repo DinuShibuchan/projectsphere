@@ -5,6 +5,7 @@ import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { validateFormWithToast } from '../../shared/utils/form-validation';
 
 @Component({
   selector: 'app-organization',
@@ -93,21 +94,30 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </div>
           <form [formGroup]="userForm" (ngSubmit)="saveUser()">
             <div class="form-group">
-              <label>Full Name</label>
+              <label>Full Name *</label>
               <input formControlName="full_name" />
+              @if (userForm.controls.full_name.touched && userForm.controls.full_name.invalid) {
+                <span class="field-error">Full Name is required (min 2 characters).</span>
+              }
             </div>
             @if (!editingUserId()) {
               <div class="form-group">
-                <label>Email</label>
+                <label>Email *</label>
                 <input type="email" formControlName="email" />
+                @if (userForm.controls.email.touched && userForm.controls.email.invalid) {
+                  <span class="field-error">A valid Email is required.</span>
+                }
               </div>
               <div class="form-group">
-                <label>Temporary Password (min 8 chars)</label>
+                <label>Temporary Password (min 8 chars) *</label>
                 <input type="password" formControlName="password" />
+                @if (userForm.controls.password.touched && userForm.controls.password.invalid) {
+                  <span class="field-error">Password is required (minimum 8 characters).</span>
+                }
               </div>
             }
             <div class="form-group">
-              <label>Role</label>
+              <label>Role *</label>
               <select formControlName="role">
                 <option value="ORG_ADMIN">ORG_ADMIN</option>
                 <option value="PROJECT_MANAGER">PROJECT_MANAGER</option>
@@ -172,7 +182,12 @@ export class OrganizationComponent implements OnInit {
   }
 
   saveOrg(): void {
-    if (this.orgForm.invalid) return;
+    const valid = validateFormWithToast(
+      this.orgForm,
+      { name: 'Company Name', contact_email: 'Contact Email' },
+      this.toast
+    );
+    if (!valid) return;
     this.api.updateOrganization(this.orgForm.getRawValue()).subscribe({
       next: () => this.toast.success('Organization profile updated.'),
     });
@@ -212,10 +227,17 @@ export class OrganizationComponent implements OnInit {
   }
 
   saveUser(): void {
-    if (this.userForm.invalid) {
-      this.userForm.markAllAsTouched();
-      return;
-    }
+    const valid = validateFormWithToast(
+      this.userForm,
+      {
+        full_name: 'Full Name',
+        email: 'Email',
+        password: 'Temporary Password',
+        role: 'Role',
+      },
+      this.toast
+    );
+    if (!valid) return;
     const v = this.userForm.getRawValue();
     const editId = this.editingUserId();
     if (editId) {
