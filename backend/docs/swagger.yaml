@@ -1,0 +1,270 @@
+basePath: /api/v1
+definitions:
+  dto.CreateTenantRequest:
+    properties:
+      admin_email:
+        type: string
+      admin_name:
+        maxLength: 120
+        minLength: 2
+        type: string
+      admin_password:
+        maxLength: 72
+        minLength: 8
+        type: string
+      contact_email:
+        type: string
+      contact_phone:
+        maxLength: 40
+        type: string
+      name:
+        maxLength: 120
+        minLength: 2
+        type: string
+      slug:
+        maxLength: 80
+        minLength: 2
+        type: string
+    required:
+    - admin_email
+    - admin_name
+    - admin_password
+    - contact_email
+    - name
+    - slug
+    type: object
+  dto.LoginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        minLength: 6
+        type: string
+    required:
+    - email
+    - password
+    type: object
+  dto.UpdateTenantStatusRequest:
+    properties:
+      status:
+        enum:
+        - ACTIVE
+        - SUSPENDED
+        type: string
+    required:
+    - status
+    type: object
+  util.DataEnvelope:
+    properties:
+      data: {}
+    type: object
+  util.ErrorBody:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    type: object
+  util.ErrorEnvelope:
+    properties:
+      error:
+        $ref: '#/definitions/util.ErrorBody'
+    type: object
+  util.PageMeta:
+    properties:
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+      total_pages:
+        type: integer
+    type: object
+  util.PaginatedEnvelope:
+    properties:
+      data: {}
+      meta:
+        $ref: '#/definitions/util.PageMeta'
+    type: object
+info:
+  contact: {}
+  description: Multi-Tenant Team & Resource Management Platform REST API
+  title: ProjectSphere API
+  version: "1.0"
+paths:
+  /admin/activity:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.PaginatedEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Platform-level audit activity
+      tags:
+      - Platform Admin
+  /admin/dashboard:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Platform Super Admin dashboard stats
+      tags:
+      - Platform Admin
+  /admin/settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Platform settings
+      tags:
+      - Platform Admin
+  /admin/tenants:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.PaginatedEnvelope'
+      security:
+      - BearerAuth: []
+      summary: List all registered organizations
+      tags:
+      - Platform Admin
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization & Admin details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.CreateTenantRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Create organization and initial ORG_ADMIN
+      tags:
+      - Platform Admin
+  /admin/tenants/{id}/status:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Tenant UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New status
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.UpdateTenantStatusRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Activate or suspend an organization
+      tags:
+      - Platform Admin
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Logs in a Platform Super Admin or Tenant User and returns a JWT
+        token
+      parameters:
+      - description: Login credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/dto.LoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/util.ErrorEnvelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/util.ErrorEnvelope'
+      summary: Authenticate user
+      tags:
+      - Auth
+  /auth/logout:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Logout user
+      tags:
+      - Auth
+  /auth/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/util.DataEnvelope'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/util.ErrorEnvelope'
+      security:
+      - BearerAuth: []
+      summary: Get current authenticated user profile
+      tags:
+      - Auth
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
