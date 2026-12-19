@@ -36,8 +36,12 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
           <option value="COMPLETED">COMPLETED</option>
           <option value="ARCHIVED">ARCHIVED</option>
         </select>
-        @if (search || statusFilter) {
-          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; load(1)">Remove Filter</button>
+        <select [(ngModel)]="sortDir" (change)="load(1)">
+          <option value="desc">Newest First</option>
+          <option value="asc">Oldest First</option>
+        </select>
+        @if (search || statusFilter || sortDir !== 'desc') {
+          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; sortDir = 'desc'; load(1)">Remove Filter</button>
         }
       </div>
 
@@ -136,7 +140,19 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
                 }
               </select>
             </div>
-            <button class="btn btn-primary" type="submit">Save Project</button>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+              <div class="form-group">
+                <label>Start Date</label>
+                <input type="date" formControlName="start_date" />
+              </div>
+              <div class="form-group">
+                <label>End Date</label>
+                <input type="date" formControlName="end_date" />
+              </div>
+            </div>
+            <button class="btn btn-primary" type="submit" [disabled]="submitting()">
+              {{ submitting() ? 'Saving...' : 'Save Project' }}
+            </button>
           </form>
         </div>
       </div>
@@ -198,6 +214,7 @@ export class ProjectsComponent implements OnInit {
   readonly members = signal<ProjectMember[]>([]);
   readonly selectedProject = signal<Project | null>(null);
   readonly loading = signal(true);
+  readonly submitting = signal(false);
   readonly showProjectModal = signal(false);
   readonly editingId = signal<string | null>(null);
   readonly page = signal(1);
@@ -206,6 +223,7 @@ export class ProjectsComponent implements OnInit {
 
   search = '';
   statusFilter = '';
+  sortDir: 'desc' | 'asc' = 'desc';
   newMemberId = '';
 
   readonly form = this.fb.nonNullable.group({
@@ -214,6 +232,8 @@ export class ProjectsComponent implements OnInit {
     status: ['ACTIVE'],
     priority: ['MEDIUM'],
     manager_id: [''],
+    start_date: [''],
+    end_date: [''],
   });
 
   canManage(): boolean {
@@ -231,7 +251,7 @@ export class ProjectsComponent implements OnInit {
 
   load(p: number): void {
     this.loading.set(true);
-    this.api.getProjects({ page: p, page_size: 10, search: this.search, status: this.statusFilter }).subscribe({
+    this.api.getProjects({ page: p, page_size: 10, search: this.search, status: this.statusFilter, sort_dir: this.sortDir }).subscribe({
       next: (res) => {
         this.projects.set(res.data);
         this.page.set(res.meta.page);
@@ -245,7 +265,7 @@ export class ProjectsComponent implements OnInit {
 
   openNewProject(): void {
     this.editingId.set(null);
-    this.form.reset({ name: '', description: '', status: 'ACTIVE', priority: 'MEDIUM', manager_id: '' });
+    this.form.reset({ name: '', description: '', status: 'ACTIVE', priority: 'MEDIUM', manager_id: '', start_date: '', end_date: '' });
     this.showProjectModal.set(true);
   }
 
@@ -257,6 +277,8 @@ export class ProjectsComponent implements OnInit {
       status: p.status,
       priority: p.priority,
       manager_id: p.manager_id || '',
+      start_date: p.start_date ? p.start_date.slice(0, 10) : '',
+      end_date: p.end_date ? p.end_date.slice(0, 10) : '',
     });
     this.showProjectModal.set(true);
   }
@@ -269,23 +291,34 @@ export class ProjectsComponent implements OnInit {
     );
     if (!valid) return;
     const raw = this.form.getRawValue();
+    if (raw.start_date && raw.end_date && raw.end_date < raw.start_date) {
+      this.toast.error('End Date cannot be earlier than Start Date.');
+      return;
+    }
+    this.submitting.set(true);
     const payload: Record<string, unknown> = {
       name: raw.name,
       description: raw.description,
       status: raw.status,
       priority: raw.priority,
       manager_id: raw.manager_id || null,
+      start_date: raw.start_date ? new Date(raw.start_date).toISOString() : null,
+      end_date: raw.end_date ? new Date(raw.end_date).toISOString() : null,
     };
 
     const editId = this.editingId();
     const obs = editId ? this.api.updateProject(editId, payload) : this.api.createProject(payload);
     obs.subscribe({
       next: () => {
+        this.submitting.set(false);
         this.toast.success(editId ? 'Project updated.' : 'Project created.');
         this.showProjectModal.set(false);
         this.load(this.page());
       },
-      error: (err) => this.toast.error(err.error?.error?.message || 'Failed to save project'),
+      error: (err) => {
+        this.submitting.set(false);
+        this.toast.error(err.error?.error?.message || 'Failed to save project');
+      },
     });
   }
 

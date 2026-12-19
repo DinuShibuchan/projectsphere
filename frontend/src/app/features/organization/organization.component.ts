@@ -37,7 +37,9 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
           <input formControlName="contact_phone" />
         </div>
         <div style="align-self: end; margin-bottom: 1rem;">
-          <button class="btn btn-primary" type="submit">Save Profile</button>
+          <button class="btn btn-primary" type="submit" [disabled]="submittingOrg()">
+            {{ submittingOrg() ? 'Saving...' : 'Save Profile' }}
+          </button>
         </div>
       </form>
     </div>
@@ -51,8 +53,12 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
           <option value="PROJECT_MANAGER">PROJECT_MANAGER</option>
           <option value="TEAM_MEMBER">TEAM_MEMBER</option>
         </select>
-        @if (search || roleFilter) {
-          <button class="btn btn-secondary" (click)="search = ''; roleFilter = ''; loadUsers(1)">Remove Filter</button>
+        <select [(ngModel)]="sortDir" (change)="loadUsers(1)">
+          <option value="desc">Newest First</option>
+          <option value="asc">Oldest First</option>
+        </select>
+        @if (search || roleFilter || sortDir !== 'desc') {
+          <button class="btn btn-secondary" (click)="search = ''; roleFilter = ''; sortDir = 'desc'; loadUsers(1)">Remove Filter</button>
         }
       </div>
 
@@ -137,7 +143,9 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
                 <option value="TEAM_MEMBER">TEAM_MEMBER</option>
               </select>
             </div>
-            <button class="btn btn-primary" type="submit">Save User</button>
+            <button class="btn btn-primary" type="submit" [disabled]="submittingUser()">
+              {{ submittingUser() ? 'Saving...' : 'Save User' }}
+            </button>
           </form>
         </div>
       </div>
@@ -159,6 +167,8 @@ export class OrganizationComponent implements OnInit {
 
   readonly users = signal<UserProfile[]>([]);
   readonly loading = signal(true);
+  readonly submittingOrg = signal(false);
+  readonly submittingUser = signal(false);
   readonly showUserModal = signal(false);
   readonly showPassword = signal(false);
   readonly passwordPolicyMsg = PASSWORD_POLICY_MSG;
@@ -169,6 +179,7 @@ export class OrganizationComponent implements OnInit {
 
   search = '';
   roleFilter = '';
+  sortDir: 'desc' | 'asc' = 'desc';
 
   readonly orgForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
@@ -203,14 +214,19 @@ export class OrganizationComponent implements OnInit {
       this.toast
     );
     if (!valid) return;
+    this.submittingOrg.set(true);
     this.api.updateOrganization(this.orgForm.getRawValue()).subscribe({
-      next: () => this.toast.success('Organization profile updated.'),
+      next: () => {
+        this.submittingOrg.set(false);
+        this.toast.success('Organization profile updated.');
+      },
+      error: () => this.submittingOrg.set(false),
     });
   }
 
   loadUsers(p: number): void {
     this.loading.set(true);
-    this.api.getUsers({ page: p, page_size: 10, search: this.search, role: this.roleFilter }).subscribe({
+    this.api.getUsers({ page: p, page_size: 10, search: this.search, role: this.roleFilter, sort_dir: this.sortDir }).subscribe({
       next: (res) => {
         this.users.set(res.data);
         this.page.set(res.meta.page);
@@ -253,24 +269,31 @@ export class OrganizationComponent implements OnInit {
       this.toast
     );
     if (!valid) return;
+    this.submittingUser.set(true);
     const v = this.userForm.getRawValue();
     const editId = this.editingUserId();
     if (editId) {
       this.api.updateUser(editId, { full_name: v.full_name, role: v.role }).subscribe({
         next: () => {
+          this.submittingUser.set(false);
           this.toast.success('User updated.');
           this.showUserModal.set(false);
           this.loadUsers(this.page());
         },
+        error: () => this.submittingUser.set(false),
       });
     } else {
       this.api.createUser(v).subscribe({
         next: () => {
+          this.submittingUser.set(false);
           this.toast.success('User created.');
           this.showUserModal.set(false);
           this.loadUsers(1);
         },
-        error: (err) => this.toast.error(err.error?.error?.message || 'Failed to create user'),
+        error: (err) => {
+          this.submittingUser.set(false);
+          this.toast.error(err.error?.error?.message || 'Failed to create user');
+        },
       });
     }
   }

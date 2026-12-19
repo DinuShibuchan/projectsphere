@@ -43,8 +43,12 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
           <option value="HIGH">HIGH</option>
           <option value="CRITICAL">CRITICAL</option>
         </select>
-        @if (search || statusFilter || priorityFilter) {
-          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; priorityFilter = ''; load(1)">Remove Filter</button>
+        <select [(ngModel)]="sortDir" (change)="load(1)">
+          <option value="desc">Newest First</option>
+          <option value="asc">Oldest First</option>
+        </select>
+        @if (search || statusFilter || priorityFilter || sortDir !== 'desc') {
+          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; priorityFilter = ''; sortDir = 'desc'; load(1)">Remove Filter</button>
         }
       </div>
 
@@ -85,6 +89,7 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
                   <td style="display:flex; gap:0.4rem;">
                     <button class="btn btn-secondary btn-sm" (click)="openDetail(t)">Details</button>
                     @if (canManage()) {
+                      <button class="btn btn-secondary btn-sm" (click)="openEditTask(t)">Edit</button>
                       <button class="btn btn-danger btn-sm" (click)="deleteTask(t)">Delete</button>
                     }
                   </td>
@@ -101,22 +106,24 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
       <div class="modal-backdrop">
         <div class="modal-card">
           <div class="modal-header">
-            <h2>Create Task</h2>
+            <h2>{{ editingTaskId() ? 'Edit Task' : 'Create Task' }}</h2>
             <button class="btn btn-secondary btn-sm" (click)="showCreateModal.set(false)">Close</button>
           </div>
-          <form [formGroup]="form" (ngSubmit)="createTask()">
-            <div class="form-group">
-              <label>Project *</label>
-              <select formControlName="project_id">
-                <option value="">Select project...</option>
-                @for (p of projects(); track p.id) {
-                  <option [value]="p.id">{{ p.name }}</option>
+          <form [formGroup]="form" (ngSubmit)="saveTask()">
+            @if (!editingTaskId()) {
+              <div class="form-group">
+                <label>Project *</label>
+                <select formControlName="project_id">
+                  <option value="">Select project...</option>
+                  @for (p of projects(); track p.id) {
+                    <option [value]="p.id">{{ p.name }}</option>
+                  }
+                </select>
+                @if (form.controls.project_id.touched && form.controls.project_id.invalid) {
+                  <span class="field-error">Please select a Project.</span>
                 }
-              </select>
-              @if (form.controls.project_id.touched && form.controls.project_id.invalid) {
-                <span class="field-error">Please select a Project.</span>
-              }
-            </div>
+              </div>
+            }
             <div class="form-group">
               <label>Task Title *</label>
               <input formControlName="title" />
@@ -128,6 +135,17 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
               <label>Description</label>
               <textarea rows="3" formControlName="description"></textarea>
             </div>
+            @if (editingTaskId()) {
+              <div class="form-group">
+                <label>Status</label>
+                <select formControlName="status">
+                  <option value="TODO">TODO</option>
+                  <option value="IN_PROGRESS">IN_PROGRESS</option>
+                  <option value="IN_REVIEW">IN_REVIEW</option>
+                  <option value="DONE">DONE</option>
+                </select>
+              </div>
+            }
             <div class="form-group">
               <label>Priority</label>
               <select formControlName="priority">
@@ -150,7 +168,9 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
               <label>Due Date</label>
               <input type="date" formControlName="due_date" />
             </div>
-            <button class="btn btn-primary" type="submit">Create Task</button>
+            <button class="btn btn-primary" type="submit" [disabled]="submitting()">
+              {{ submitting() ? 'Saving...' : (editingTaskId() ? 'Update Task' : 'Create Task') }}
+            </button>
           </form>
         </div>
       </div>
@@ -235,7 +255,9 @@ export class TasksComponent implements OnInit {
   readonly comments = signal<TaskComment[]>([]);
   readonly attachments = signal<TaskAttachment[]>([]);
   readonly loading = signal(true);
+  readonly submitting = signal(false);
   readonly showCreateModal = signal(false);
+  readonly editingTaskId = signal<string | null>(null);
   readonly page = signal(1);
   readonly totalPages = signal(1);
   readonly total = signal(0);
@@ -243,12 +265,14 @@ export class TasksComponent implements OnInit {
   search = '';
   statusFilter = '';
   priorityFilter = '';
+  sortDir: 'desc' | 'asc' = 'desc';
   newComment = '';
 
   readonly form = this.fb.nonNullable.group({
     project_id: ['', Validators.required],
     title: ['', [Validators.required, Validators.minLength(2)]],
     description: [''],
+    status: ['TODO'],
     priority: ['MEDIUM'],
     assignee_id: [''],
     due_date: [''],
@@ -261,7 +285,7 @@ export class TasksComponent implements OnInit {
   ngOnInit(): void {
     this.myOnly = !!this.route.snapshot.data['myOnly'];
     this.load(1);
-    if (this.canManage() && !this.myOnly) {
+    if (this.canManage()) {
       this.api.getProjects({ page: 1, page_size: 100 }).subscribe({
         next: (res) => this.projects.set(res.data),
       });
@@ -275,7 +299,7 @@ export class TasksComponent implements OnInit {
     this.loading.set(true);
     this.api
       .getTasks(
-        { page: p, page_size: 10, search: this.search, status: this.statusFilter, priority: this.priorityFilter },
+        { page: p, page_size: 10, search: this.search, status: this.statusFilter, priority: this.priorityFilter, sort_dir: this.sortDir },
         this.myOnly
       )
       .subscribe({
@@ -291,32 +315,59 @@ export class TasksComponent implements OnInit {
   }
 
   openNewTask(): void {
-    this.form.reset({ project_id: '', title: '', description: '', priority: 'MEDIUM', assignee_id: '', due_date: '' });
+    this.editingTaskId.set(null);
+    this.form.controls.project_id.setValidators([Validators.required]);
+    this.form.reset({ project_id: '', title: '', description: '', status: 'TODO', priority: 'MEDIUM', assignee_id: '', due_date: '' });
+    this.form.controls.project_id.updateValueAndValidity();
     this.showCreateModal.set(true);
   }
 
-  createTask(): void {
+  openEditTask(t: Task): void {
+    this.editingTaskId.set(t.id);
+    this.form.controls.project_id.clearValidators();
+    this.form.patchValue({
+      project_id: t.project_id,
+      title: t.title,
+      description: t.description || '',
+      status: t.status,
+      priority: t.priority,
+      assignee_id: t.assignee_id || '',
+      due_date: t.due_date ? t.due_date.slice(0, 10) : '',
+    });
+    this.form.controls.project_id.updateValueAndValidity();
+    this.showCreateModal.set(true);
+  }
+
+  saveTask(): void {
     const valid = validateFormWithToast(
       this.form,
       { project_id: 'Project', title: 'Task Title', priority: 'Priority' },
       this.toast
     );
     if (!valid) return;
+    this.submitting.set(true);
     const v = this.form.getRawValue();
+    const editId = this.editingTaskId();
     const payload: Record<string, unknown> = {
       title: v.title,
       description: v.description,
+      status: v.status,
       priority: v.priority,
       assignee_id: v.assignee_id || null,
       due_date: v.due_date ? new Date(v.due_date).toISOString() : null,
     };
-    this.api.createTask(v.project_id, payload).subscribe({
+    const obs = editId ? this.api.updateTask(editId, payload) : this.api.createTask(v.project_id, payload);
+    obs.subscribe({
       next: () => {
-        this.toast.success('Task created.');
+        this.submitting.set(false);
+        this.toast.success(editId ? 'Task updated.' : 'Task created.');
         this.showCreateModal.set(false);
-        this.load(1);
+        this.load(editId ? this.page() : 1);
       },
-      error: (err) => this.toast.error(err.error?.error?.message || 'Failed to create task'),
+      error: (err) => {
+        this.submitting.set(false);
+        this.toast.error(err.error?.error?.message || 'Failed to save task');
+      },
     });
   }
 

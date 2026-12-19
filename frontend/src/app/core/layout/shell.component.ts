@@ -1,6 +1,7 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../services/auth.service';
+import { NotificationStoreService } from '../services/notification-store.service';
 
 @Component({
   selector: 'app-shell',
@@ -28,7 +29,12 @@ import { AuthService } from '../services/auth.service';
             <a routerLink="/projects" routerLinkActive="active">Projects</a>
             <a routerLink="/tasks" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">All Tasks</a>
             <a routerLink="/tasks/my" routerLinkActive="active">My Tasks</a>
-            <a routerLink="/notifications" routerLinkActive="active">Notifications</a>
+            <a routerLink="/notifications" routerLinkActive="active" class="nav-notif">
+              <span>Notifications</span>
+              @if (notifStore.unreadCount() > 0) {
+                <span class="unread-pill">{{ notifStore.unreadCount() }}</span>
+              }
+            </a>
             @if (auth.hasAnyRole(['ORG_ADMIN', 'PROJECT_MANAGER'])) {
               <a routerLink="/audit-logs" routerLinkActive="active">Audit Logs</a>
             }
@@ -84,8 +90,13 @@ import { AuthService } from '../services/auth.service';
     .nav-list { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; }
     .nav-list a {
       color: #cbd5e1; padding: 0.6rem 0.75rem; border-radius: 8px; font-weight: 500;
+      display: flex; align-items: center; justify-content: space-between;
       &:hover { background: rgba(255,255,255,0.08); color: #fff; }
       &.active { background: var(--ps-primary); color: #fff; font-weight: 600; }
+    }
+    .unread-pill {
+      background: #ef4444; color: #fff; font-size: 0.7rem; font-weight: 700;
+      padding: 0.1rem 0.45rem; border-radius: 999px;
     }
     .sidebar-footer {
       border-top: 1px solid rgba(255,255,255,0.12);
@@ -111,7 +122,14 @@ import { AuthService } from '../services/auth.service';
     }
   `],
 })
-export class ShellComponent {
+export class ShellComponent implements OnInit {
   readonly auth = inject(AuthService);
+  readonly notifStore = inject(NotificationStoreService);
   readonly mobileMenuOpen = signal(false);
+
+  ngOnInit(): void {
+    if (!this.auth.isSuperAdmin()) {
+      this.notifStore.refresh();
+    }
+  }
 }

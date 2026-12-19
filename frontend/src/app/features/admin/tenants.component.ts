@@ -30,8 +30,12 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
           <option value="ACTIVE">ACTIVE</option>
           <option value="SUSPENDED">SUSPENDED</option>
         </select>
-        @if (search || statusFilter) {
-          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; load(1)">Remove Filter</button>
+        <select [(ngModel)]="sortDir" (change)="load(1)">
+          <option value="desc">Newest First</option>
+          <option value="asc">Oldest First</option>
+        </select>
+        @if (search || statusFilter || sortDir !== 'desc') {
+          <button class="btn btn-secondary" (click)="search = ''; statusFilter = ''; sortDir = 'desc'; load(1)">Remove Filter</button>
         }
       </div>
 
@@ -169,6 +173,7 @@ export class TenantsComponent implements OnInit {
 
   search = '';
   statusFilter = '';
+  sortDir: 'desc' | 'asc' = 'desc';
 
   readonly form = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
@@ -186,7 +191,7 @@ export class TenantsComponent implements OnInit {
 
   load(p: number): void {
     this.loading.set(true);
-    this.api.getTenants({ page: p, page_size: 10, search: this.search, status: this.statusFilter }).subscribe({
+    this.api.getTenants({ page: p, page_size: 10, search: this.search, status: this.statusFilter, sort_dir: this.sortDir }).subscribe({
       next: (res) => {
         this.tenants.set(res.data);
         this.page.set(res.meta.page);

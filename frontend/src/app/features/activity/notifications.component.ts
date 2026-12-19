@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { NotificationItem } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
+import { NotificationStoreService } from '../../core/services/notification-store.service';
 import { ToastService } from '../../core/services/toast.service';
 
 @Component({
@@ -48,6 +49,7 @@ import { ToastService } from '../../core/services/toast.service';
 })
 export class NotificationsComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly notifStore = inject(NotificationStoreService);
   private readonly toast = inject(ToastService);
   readonly loading = signal(true);
   readonly items = signal<NotificationItem[]>([]);
@@ -60,6 +62,7 @@ export class NotificationsComponent implements OnInit {
     this.api.getNotifications().subscribe({
       next: (res) => {
         this.items.set(res.data);
+        this.notifStore.unreadCount.set(res.data.filter((n) => !n.is_read).length);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -70,6 +73,7 @@ export class NotificationsComponent implements OnInit {
     this.api.markNotificationRead(n.id).subscribe({
       next: () => {
         this.items.update((list) => list.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
+        this.notifStore.decrement();
       },
     });
   }
@@ -78,6 +82,7 @@ export class NotificationsComponent implements OnInit {
     this.api.markAllNotificationsRead().subscribe({
       next: () => {
         this.items.update((list) => list.map((x) => ({ ...x, is_read: true })));
+        this.notifStore.clearAll();
         this.toast.success('All notifications marked as read.');
       },
     });
