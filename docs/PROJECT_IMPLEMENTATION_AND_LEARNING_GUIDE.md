@@ -10,10 +10,10 @@
 | Ent ORM Schemas (9 entities) & Generated Client | Implemented & Tested | `go generate ./ent` & `go build ./...` passed |
 | Go/Gin Auth, JWT, RBAC & Tenant Isolation Middleware | Implemented & Tested | `TestHashAndVerifyPassword`, `TestGenerateAndParseToken`, `TestMultiTenantIsolationRBACAndE2EWorkflow` passed |
 | Super Admin & Organization/User APIs | Implemented & Tested | Covered in `backend/tests/integration_security_test.go` |
-| Projects, Members, Tasks, Comments, Attachments, Notifications, Audit Logs | Implemented & Tested | Covered in `backend/tests/integration_security_test.go` (file upload/download compiled & vetted; runtime test pending live HTTP multipart test) |
+| Projects, Members, Tasks, Comments, Attachments, Notifications, Audit Logs | Implemented & Tested | Covered in `backend/tests/integration_security_test.go` (`TestMultiTenantIsolationRBACAndE2EWorkflow` & `TestTaskAttachmentUploadAndDownloadSecurity`) |
 | Angular 19 Standalone Frontend (Admin + Tenant Modules) | Implemented & Built | `ng build` succeeded (0 errors), `ng test` 4/4 specs passed |
 | Docker Compose + PostgreSQL 16 + Dockerfiles | Implemented (Pending Live Daemon) | `docker-compose.yml` & Dockerfiles created; Docker Desktop was not running on host during verification |
-| GitHub Actions CI/CD & Swagger/OpenAPI | Implemented | `.github/workflows/ci.yml` & `backend/docs/swagger.json` generated |
+| GitHub Actions CI/CD & Swagger/OpenAPI | Implemented & Passed | `.github/workflows/ci.yml` passed on `main` (run `50527822170`); `backend/docs/swagger.json` generated |
 
 ---
 
