@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/beinex/projectsphere/backend/ent"
@@ -280,4 +282,84 @@ func TestMultiTenantIsolationRBACAndE2EWorkflow(t *testing.T) {
 	}
 
 	_ = os.Setenv("UNUSED", "")
+}
+
+func TestTaskAttachmentUploadAndDownloadSecurity(t *testing.T) {
+	_, h, cfg := setupTestServer(t)
+	superTok := loginUser(t, h, cfg.SeedSuperAdminEmail, cfg.SeedSuperAdminPass)
+
+	// Create Tenant A & Tenant B
+	_ = doJSON(t, h, http.MethodPost, "/api/v1/admin/tenants", superTok, map[string]string{
+		"name": "Alpha", "slug": "alphafile", "contact_email": "c@a.test",
+		"admin_name": "Alice", "admin_email": "alice@file.test", "admin_password": "Password@123",
+	})
+	_ = doJSON(t, h, http.MethodPost, "/api/v1/admin/tenants", superTok, map[string]string{
+		"name": "Beta", "slug": "betafile", "contact_email": "c@b.test",
+		"admin_name": "Bob", "admin_email": "bob@file.test", "admin_password": "Password@123",
+	})
+
+	aliceTok := loginUser(t, h, "alice@file.test", "Password@123")
+	bobTok := loginUser(t, h, "bob@file.test", "Password@123")
+
+	recProj := doJSON(t, h, http.MethodPost, "/api/v1/projects", aliceTok, map[string]any{"name": "Docs"})
+	var proj struct{ Data struct{ ID string `json:"id"` } `json:"data"` }
+	_ = json.Unmarshal(recProj.Body.Bytes(), &proj)
+
+	recTask := doJSON(t, h, http.MethodPost, "/api/v1/projects/"+proj.Data.ID+"/tasks", aliceTok, map[string]any{"title": "Deliverable"})
+	var tsk struct{ Data struct{ ID string `json:"id"` } `json:"data"` }
+	_ = json.Unmarshal(recTask.Body.Bytes(), &tsk)
+
+	upload := func(tok, fname string, content []byte) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		w := multipart.NewWriter(&body)
+		fw, _ := w.CreateFormFile("file", fname)
+		_, _ = fw.Write(content)
+		_ = w.Close()
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/"+tsk.Data.ID+"/attachments", &body)
+		req.Header.Set("Content-Type", w.FormDataContentType())
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Valid text file upload
+	recUp := upload(aliceTok, "notes.txt", []byte("ProjectSphere deliverable content"))
+	if recUp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 on valid upload, got %d: %s", recUp.Code, recUp.Body.String())
+	}
+	var att struct{ Data struct{ ID string `json:"id"` } `json:"data"` }
+	_ = json.Unmarshal(recUp.Body.Bytes(), &att)
+
+	// Invalid executable bytes must be rejected
+	recBad := upload(aliceTok, "malware.exe", []byte{0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00})
+	if recBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on disallowed MIME upload, got %d: %s", recBad.Code, recBad.Body.String())
+	}
+
+	// Authorized download succeeds
+	reqDl := httptest.NewRequest(http.MethodGet, "/api/v1/attachments/"+att.Data.ID+"/download", nil)
+	reqDl.Header.Set("Authorization", "Bearer "+aliceTok)
+	recDl := httptest.NewRecorder()
+	h.ServeHTTP(recDl, reqDl)
+	if recDl.Code != http.StatusOK || !strings.Contains(recDl.Body.String(), "deliverable content") {
+		t.Fatalf("expected 200 and matching content, got %d", recDl.Code)
+	}
+
+	// Cross-tenant download must return 404
+	reqCross := httptest.NewRequest(http.MethodGet, "/api/v1/attachments/"+att.Data.ID+"/download", nil)
+	reqCross.Header.Set("Authorization", "Bearer "+bobTok)
+	recCross := httptest.NewRecorder()
+	h.ServeHTTP(recCross, reqCross)
+	if recCross.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on cross-tenant download, got %d", recCross.Code)
+	}
+
+	// Unauthenticated download must return 401
+	reqUnauth := httptest.NewRequest(http.MethodGet, "/api/v1/attachments/"+att.Data.ID+"/download", nil)
+	recUnauth := httptest.NewRecorder()
+	h.ServeHTTP(recUnauth, reqUnauth)
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on unauthenticated download, got %d", recUnauth.Code)
+	}
 }

@@ -449,18 +449,18 @@ func (s *TaskService) UploadAttachment(ctx context.Context, tenantID, actorID uu
 	}
 	defer file.Close()
 
-	// Sniff actual content type from the first 512 bytes.
+	// Sniff actual content type from the first 512 bytes and strip parameters (e.g. "; charset=utf-8").
 	sniffBuf := make([]byte, 512)
 	n, _ := file.Read(sniffBuf)
-	detectedMime := http.DetectContentType(sniffBuf[:n])
+	detectedMime := strings.ToLower(strings.TrimSpace(strings.Split(http.DetectContentType(sniffBuf[:n]), ";")[0]))
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
 
-	// Allow declared Office MIME types when Zip-based container is detected.
+	// Allow declared Office/CSV MIME types when Zip-based or plain-text container is detected.
 	mimeToStore := detectedMime
-	declared := fh.Header.Get("Content-Type")
-	if declared != "" && allowedMimeTypes[declared] && (detectedMime == "application/zip" || detectedMime == "application/octet-stream") {
+	declared := strings.ToLower(strings.TrimSpace(strings.Split(fh.Header.Get("Content-Type"), ";")[0]))
+	if declared != "" && allowedMimeTypes[declared] && (detectedMime == "application/zip" || detectedMime == "application/octet-stream" || detectedMime == "text/plain") {
 		mimeToStore = declared
 	}
 	if !allowedMimeTypes[mimeToStore] {
