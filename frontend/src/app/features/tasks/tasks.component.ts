@@ -1,11 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { Project, Task, TaskAttachment, TaskComment, TaskStatus, UserProfile } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
+import { WebSocketService } from '../../core/services/websocket.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { SearchInputComponent } from '../../shared/components/search-input.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
@@ -348,6 +350,23 @@ export class TasksComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
+  private readonly ws = inject(WebSocketService);
+
+  constructor() {
+    this.ws.taskEvents$.pipe(takeUntilDestroyed()).subscribe((ev) => {
+      if (ev.type === 'TASK_DELETED') {
+        const deleted = ev.payload as { id: string };
+        this.tasks.update((list) => list.filter((t) => t.id !== deleted.id));
+        return;
+      }
+      const updated = ev.payload as Task;
+      if (ev.type === 'TASK_CREATED') {
+        this.load(this.page());
+        return;
+      }
+      this.tasks.update((list) => list.map((t) => (t.id === updated.id ? updated : t)));
+    });
+  }
 
   myOnly = false;
   readonly tasks = signal<Task[]>([]);

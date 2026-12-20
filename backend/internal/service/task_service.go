@@ -22,6 +22,7 @@ import (
 	"github.com/beinex/projectsphere/backend/internal/domain"
 	"github.com/beinex/projectsphere/backend/internal/dto"
 	"github.com/beinex/projectsphere/backend/internal/util"
+	"github.com/beinex/projectsphere/backend/internal/ws"
 	"github.com/google/uuid"
 )
 
@@ -40,10 +41,11 @@ var allowedMimeTypes = map[string]bool{
 type TaskService struct {
 	client *ent.Client
 	cfg    *config.Config
+	hub    *ws.Hub
 }
 
-func NewTaskService(client *ent.Client, cfg *config.Config) *TaskService {
-	return &TaskService{client: client, cfg: cfg}
+func NewTaskService(client *ent.Client, cfg *config.Config, hub *ws.Hub) *TaskService {
+	return &TaskService{client: client, cfg: cfg, hub: hub}
 }
 
 func (s *TaskService) ListTasks(ctx context.Context, tenantID, userID uuid.UUID, role string, q util.ListQuery, projectID *uuid.UUID, statusFilter, priorityFilter string, myOnly bool) ([]dto.TaskResponse, int, error) {
@@ -181,7 +183,20 @@ func (s *TaskService) CreateTask(ctx context.Context, tenantID, actorID, project
 		return nil, err
 	}
 
-	return s.GetTask(ctx, tenantID, actorID, string(user.RoleORG_ADMIN), createdID)
+	resp, err := s.GetTask(ctx, tenantID, actorID, string(user.RoleORG_ADMIN), createdID)
+	if err != nil {
+		return nil, err
+	}
+	members := s.projectMemberSet(ctx, proj.ID)
+	s.hub.BroadcastTaskEvent(tenantID, "TASK_CREATED", resp, resp.AssigneeID, members)
+	if req.AssigneeID != nil && *req.AssigneeID != actorID {
+		s.hub.SendToUser(tenantID, *req.AssigneeID, "NOTIFICATION_CREATED", map[string]any{
+			"title":     "New Task Assigned",
+			"message":   fmt.Sprintf("You have been assigned to \"%s\" in project %s.", resp.Title, proj.Name),
+			"entity_id": resp.ID,
+		})
+	}
+	return resp, nil
 }
 
 func (s *TaskService) GetTask(ctx context.Context, tenantID, userID uuid.UUID, role string, taskID uuid.UUID) (*dto.TaskResponse, error) {
@@ -258,7 +273,20 @@ func (s *TaskService) UpdateTask(ctx context.Context, tenantID, actorID, taskID 
 		return nil, err
 	}
 
-	return s.GetTask(ctx, tenantID, actorID, string(user.RoleORG_ADMIN), taskID)
+	resp, err := s.GetTask(ctx, tenantID, actorID, string(user.RoleORG_ADMIN), taskID)
+	if err != nil {
+		return nil, err
+	}
+	members := s.projectMemberSet(ctx, resp.ProjectID)
+	s.hub.BroadcastTaskEvent(tenantID, "TASK_UPDATED", resp, resp.AssigneeID, members)
+	if req.AssigneeID != nil && (existing.AssigneeID == nil || *existing.AssigneeID != *req.AssigneeID) && *req.AssigneeID != actorID {
+		s.hub.SendToUser(tenantID, *req.AssigneeID, "NOTIFICATION_CREATED", map[string]any{
+			"title":     "Task Assigned",
+			"message":   fmt.Sprintf("You have been assigned to task \"%s\".", resp.Title),
+			"entity_id": resp.ID,
+		})
+	}
+	return resp, nil
 }
 
 func (s *TaskService) UpdateTaskStatus(ctx context.Context, tenantID, actorID uuid.UUID, role string, taskID uuid.UUID, status string) (*dto.TaskResponse, error) {
@@ -277,6 +305,17 @@ func (s *TaskService) UpdateTaskStatus(ctx context.Context, tenantID, actorID uu
 		if _, err := tx.Task.UpdateOneID(t.ID).SetStatus(task.Status(status)).Save(ctx); err != nil {
 			return err
 		}
+		if t.CreatedByID != actorID {
+			if err := CreateNotificationTx(
+				ctx, tx, tenantID, t.CreatedByID,
+				"Task Status Updated",
+				fmt.Sprintf("Task \"%s\" moved to %s.", t.Title, status),
+				"TASK_STATUS_UPDATED",
+				&t.ID,
+			); err != nil {
+				return err
+			}
+		}
 		return RecordAuditTx(ctx, tx, &tenantID, &actorID, "TASK_STATUS_UPDATED", "TASK", &t.ID, map[string]any{
 			"from": string(t.Status),
 			"to":   status,
@@ -286,7 +325,20 @@ func (s *TaskService) UpdateTaskStatus(ctx context.Context, tenantID, actorID uu
 		return nil, err
 	}
 
-	return s.GetTask(ctx, tenantID, actorID, role, taskID)
+	resp, err := s.GetTask(ctx, tenantID, actorID, role, taskID)
+	if err != nil {
+		return nil, err
+	}
+	members := s.projectMemberSet(ctx, resp.ProjectID)
+	s.hub.BroadcastTaskEvent(tenantID, "TASK_STATUS_UPDATED", resp, resp.AssigneeID, members)
+	if t.CreatedByID != actorID {
+		s.hub.SendToUser(tenantID, t.CreatedByID, "NOTIFICATION_CREATED", map[string]any{
+			"title":     "Task Status Updated",
+			"message":   fmt.Sprintf("Task \"%s\" moved to %s.", resp.Title, status),
+			"entity_id": resp.ID,
+		})
+	}
+	return resp, nil
 }
 
 func (s *TaskService) DeleteTask(ctx context.Context, tenantID, actorID, taskID uuid.UUID) error {
@@ -297,7 +349,7 @@ func (s *TaskService) DeleteTask(ctx context.Context, tenantID, actorID, taskID 
 		return domain.NewNotFoundError("Task not found")
 	}
 
-	return database.WithTx(ctx, s.client, func(tx *ent.Tx) error {
+	err = database.WithTx(ctx, s.client, func(tx *ent.Tx) error {
 		if _, err := tx.TaskComment.Delete().Where(taskcomment.TaskIDEQ(t.ID)).Exec(ctx); err != nil {
 			return err
 		}
@@ -311,6 +363,12 @@ func (s *TaskService) DeleteTask(ctx context.Context, tenantID, actorID, taskID 
 			"title": t.Title,
 		})
 	})
+	if err != nil {
+		return err
+	}
+	members := s.projectMemberSet(ctx, t.ProjectID)
+	s.hub.BroadcastTaskEvent(tenantID, "TASK_DELETED", map[string]any{"id": t.ID}, t.AssigneeID, members)
+	return nil
 }
 
 func (s *TaskService) ListComments(ctx context.Context, tenantID, userID uuid.UUID, role string, taskID uuid.UUID) ([]dto.CommentResponse, error) {
@@ -396,6 +454,20 @@ func (s *TaskService) AddComment(ctx context.Context, tenantID, actorID uuid.UUI
 		Body:       created.Body,
 		CreatedAt:  created.CreatedAt,
 	}, nil
+}
+
+func (s *TaskService) projectMemberSet(ctx context.Context, projectID uuid.UUID) map[uuid.UUID]bool {
+	members, err := s.client.ProjectMember.Query().
+		Where(projectmember.ProjectIDEQ(projectID)).
+		All(ctx)
+	if err != nil {
+		return nil
+	}
+	res := make(map[uuid.UUID]bool, len(members))
+	for _, m := range members {
+		res[m.UserID] = true
+	}
+	return res
 }
 
 func (s *TaskService) ListAttachments(ctx context.Context, tenantID, userID uuid.UUID, role string, taskID uuid.UUID) ([]dto.AttachmentResponse, error) {

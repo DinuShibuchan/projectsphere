@@ -81,3 +81,21 @@ Multi-step mutations run inside `database.WithTx` (`backend/internal/database/da
    Files are validated for size and MIME type (magic-byte sniffing via `http.DetectContentType`), stored under a UUID filename outside public static routes, and downloaded only through `/api/v1/attachments/:id/download` after verifying tenant and task access.
 5. **Where do you use database transactions and why?**
    In `CreateTenantWithAdmin`, `CreateProject`, `CreateTask`, `UpdateTask`, `AddComment`, and `UploadAttachment` via `database.WithTx`, so partial failures roll back cleanly without leaving orphaned records.
+
+
+---
+
+## 9. WebSocket Real-Time Communication (`feature/websocket-realtime-updates`)
+- **Architecture & Event Flow**:
+  - **Endpoint**: `GET /api/v1/ws?token=<jwt>` ([ws_handler.go](file:///c:/BENIEX/Final%20Assessment/backend/internal/handler/ws_handler.go)) upgraded via `github.com/gorilla/websocket` and proxied through Nginx ([nginx.conf](file:///c:/BENIEX/Final%20Assessment/frontend/nginx.conf)) with `Upgrade` / `Connection "upgrade"` headers.
+  - **PostgreSQL as Source of Truth**: Mutations persist to PostgreSQL inside `database.WithTx` first; `TaskService` ([task_service.go](file:///c:/BENIEX/Final%20Assessment/backend/internal/service/task_service.go)) broadcasts `TASK_CREATED`, `TASK_UPDATED`, `TASK_STATUS_UPDATED`, `TASK_DELETED`, and `NOTIFICATION_CREATED` **only after** the transaction commits.
+- **Authentication, RBAC & Tenant Isolation**:
+  - `WSHandler.ServeWS` validates the JWT, checks `user.is_active == true` and `tenant.status == ACTIVE` in PostgreSQL, and blocks `SUPER_ADMIN` (`403 Forbidden`).
+  - `ws.Hub` ([hub.go](file:///c:/BENIEX/Final%20Assessment/backend/internal/ws/hub.go)) partitions connections by `tenant_id`. `BroadcastTaskEvent` sends task events to `ORG_ADMIN` and `PROJECT_MANAGER` in the same tenant, and to `TEAM_MEMBER` only if they are the assignee or a member of that project. `SendToUser` delivers `NOTIFICATION_CREATED` strictly to the target `user_id` within `tenant_id`.
+- **Angular Integration**:
+  - `WebSocketService` ([websocket.service.ts](file:///c:/BENIEX/Final%20Assessment/frontend/src/app/core/services/websocket.service.ts)) manages connection lifecycle, exponential-backoff auto-reconnect, `status` Signal (`connected` / `connecting` / `disconnected`), and `taskEvents$` stream.
+  - `ShellComponent` displays the live status pill (`Live` / `Connecting...` / `Offline`) and `TasksComponent` updates task lists and Kanban columns in real time.
+- **Testing & Git Merge**:
+  - `TestWebSocketAuthIsolationAndRealtimeDelivery` ([websocket_test.go](file:///c:/BENIEX/Final%20Assessment/backend/tests/websocket_test.go)) verified 401 unauthenticated rejection, 403 `SUPER_ADMIN` rejection, multi-client task & notification delivery, unrelated `TEAM_MEMBER` isolation, cross-tenant isolation, and disconnect/reconnect cleanup.
+  - `WebSocketService` specs ([websocket.service.spec.ts](file:///c:/BENIEX/Final%20Assessment/frontend/src/app/core/services/websocket.service.spec.ts)) passed (`9 of 9 SUCCESS` total).
+  - Developed on branch `feature/websocket-realtime-updates` and merged cleanly into `main`.

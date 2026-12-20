@@ -1,7 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { NotificationStoreService } from '../services/notification-store.service';
+import { WebSocketService } from '../services/websocket.service';
 
 @Component({
   selector: 'app-shell',
@@ -50,7 +51,7 @@ import { NotificationStoreService } from '../services/notification-store.service
             <div class="user-name">{{ auth.user()?.full_name }}</div>
             <div class="user-role">{{ auth.user()?.role }}</div>
           </div>
-          <button class="btn btn-secondary btn-sm" (click)="auth.logout()">Sign Out</button>
+          <button class="btn btn-secondary btn-sm" (click)="signOut()">Sign Out</button>
         </div>
       </aside>
 
@@ -59,7 +60,13 @@ import { NotificationStoreService } from '../services/notification-store.service
           <button class="menu-toggle btn btn-secondary btn-sm" (click)="mobileMenuOpen.set(!mobileMenuOpen())">
             Menu
           </button>
-          <div class="topbar-right">
+          <div class="topbar-right" style="display:flex; align-items:center; gap:0.5rem;">
+            @if (!auth.isSuperAdmin()) {
+              <span class="ws-pill" [class]="'ws-' + ws.status()">
+                <span class="ws-dot"></span>
+                {{ ws.status() === 'connected' ? 'Live' : ws.status() === 'connecting' ? 'Connecting...' : 'Offline' }}
+              </span>
+            }
             <span class="role-pill">{{ auth.user()?.role }}</span>
           </div>
         </header>
@@ -115,6 +122,14 @@ import { NotificationStoreService } from '../services/notification-store.service
       font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.65rem;
       border-radius: 999px; background: var(--ps-primary-soft); color: var(--ps-primary);
     }
+    .ws-pill {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      font-size: 0.72rem; font-weight: 700; padding: 0.22rem 0.6rem; border-radius: 999px;
+      &.ws-connected { background: var(--ps-success-bg); color: var(--ps-success); }
+      &.ws-connecting { background: var(--ps-warning-bg); color: var(--ps-warning); }
+      &.ws-disconnected { background: #f1f5f9; color: #64748b; }
+    }
+    .ws-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
     .content { padding: 1.5rem; flex: 1; }
     @media (max-width: 860px) {
       .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 900; transform: translateX(-100%); transition: transform 0.2s ease; }
@@ -123,14 +138,25 @@ import { NotificationStoreService } from '../services/notification-store.service
     }
   `],
 })
-export class ShellComponent implements OnInit {
+export class ShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(AuthService);
   readonly notifStore = inject(NotificationStoreService);
+  readonly ws = inject(WebSocketService);
   readonly mobileMenuOpen = signal(false);
 
   ngOnInit(): void {
     if (!this.auth.isSuperAdmin()) {
       this.notifStore.refresh();
+      this.ws.connect();
     }
+  }
+
+  ngOnDestroy(): void {
+    this.ws.disconnect();
+  }
+
+  signOut(): void {
+    this.ws.disconnect();
+    this.auth.logout();
   }
 }
