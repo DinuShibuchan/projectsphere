@@ -48,7 +48,7 @@ import { ApiService } from '../../core/services/api.service';
           <div class="progress-track" style="margin-bottom: 1rem;">
             <div class="progress-fill success" [style.width.%]="completionPercent()"></div>
           </div>
-          @for (row of statusRows(); track row.key) {
+          @for (row of statusRows; track row.key) {
             <div class="bar-row">
               <div class="bar-label">
                 <span>{{ row.label }}</span>
