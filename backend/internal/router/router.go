@@ -87,8 +87,9 @@ func Setup(client *ent.Client, db *sql.DB, cfg *config.Config) *gin.Engine {
 			tenantGroup := auth.Group("")
 			tenantGroup.Use(middleware.RequireRoles("ORG_ADMIN", "PROJECT_MANAGER", "TEAM_MEMBER"))
 			{
-				// Dashboard
+				// Dashboard & Presence
 				tenantGroup.GET("/dashboard", actH.Dashboard)
+				tenantGroup.GET("/presence", wsH.GetPresence)
 
 				// Organization & Users
 				tenantGroup.GET("/organization", orgH.GetOrganization)

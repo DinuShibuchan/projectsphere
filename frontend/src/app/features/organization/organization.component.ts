@@ -3,6 +3,7 @@ import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angu
 import { UserProfile } from '../../core/models/api.models';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
+import { WebSocketService } from '../../core/services/websocket.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { SearchInputComponent } from '../../shared/components/search-input.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
@@ -75,7 +76,12 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
             <tbody>
               @for (u of users(); track u.id) {
                 <tr>
-                  <td><strong>{{ u.full_name }}</strong></td>
+                  <td>
+                    <strong>{{ u.full_name }}</strong>
+                    @if (ws.isOnline(u.id)) {
+                      <span class="online-tag">● Online</span>
+                    }
+                  </td>
                   <td>{{ u.email }}</td>
                   <td>{{ u.role }}</td>
                   <td><app-status-badge [value]="u.is_active ? 'ACTIVE' : 'INACTIVE'" /></td>
@@ -158,12 +164,19 @@ import { PASSWORD_POLICY_MSG, STRONG_PASSWORD_PATTERN, validateFormWithToast } f
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 0.75rem;
     }
+    .online-tag {
+      margin-left: 0.45rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--ps-success);
+    }
   `],
 })
 export class OrganizationComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
+  readonly ws = inject(WebSocketService);
 
   readonly users = signal<UserProfile[]>([]);
   readonly loading = signal(true);

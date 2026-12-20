@@ -354,6 +354,15 @@ export class TasksComponent implements OnInit {
 
   constructor() {
     this.ws.taskEvents$.pipe(takeUntilDestroyed()).subscribe((ev) => {
+      if (ev.type === 'TASK_COMMENT_ADDED') {
+        const comment = ev.payload as TaskComment;
+        if (this.activeTask()?.id === comment.task_id) {
+          this.comments.update((list) =>
+            list.some((c) => c.id === comment.id) ? list : [...list, comment]
+          );
+        }
+        return;
+      }
       if (ev.type === 'TASK_DELETED') {
         const deleted = ev.payload as { id: string };
         this.tasks.update((list) => list.filter((t) => t.id !== deleted.id));
@@ -589,7 +598,7 @@ export class TasksComponent implements OnInit {
     if (!t || !this.newComment.trim()) return;
     this.api.addComment(t.id, this.newComment).subscribe({
       next: (res) => {
-        this.comments.update((list) => [...list, res.data]);
+        this.comments.update((list) => (list.some((c) => c.id === res.data.id) ? list : [...list, res.data]));
         this.newComment = '';
         this.toast.success('Comment posted.');
       },

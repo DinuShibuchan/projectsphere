@@ -1,12 +1,21 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Subject } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { ApiService } from './api.service';
 import { AuthService } from './auth.service';
 import { NotificationStoreService } from './notification-store.service';
 import { ToastService } from './toast.service';
 
 export interface WsEvent<T = unknown> {
-  type: 'TASK_CREATED' | 'TASK_UPDATED' | 'TASK_STATUS_UPDATED' | 'TASK_DELETED' | 'NOTIFICATION_CREATED' | 'PONG';
+  type:
+    | 'TASK_CREATED'
+    | 'TASK_UPDATED'
+    | 'TASK_STATUS_UPDATED'
+    | 'TASK_DELETED'
+    | 'TASK_COMMENT_ADDED'
+    | 'NOTIFICATION_CREATED'
+    | 'PRESENCE_UPDATED'
+    | 'PONG';
   tenant_id: string;
   payload: T;
 }
@@ -15,6 +24,7 @@ export type WsStatus = 'connected' | 'connecting' | 'disconnected';
 
 @Injectable({ providedIn: 'root' })
 export class WebSocketService {
+  private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private readonly notifStore = inject(NotificationStoreService);
   private readonly toast = inject(ToastService);
@@ -25,7 +35,12 @@ export class WebSocketService {
   private retryDelayMs = 2000;
 
   readonly status = signal<WsStatus>('disconnected');
+  readonly onlineUserIds = signal<Set<string>>(new Set());
   readonly taskEvents$ = new Subject<WsEvent>();
+
+  isOnline(userId: string): boolean {
+    return this.onlineUserIds().has(userId);
+  }
 
   connect(): void {
     const token = this.auth.token();
@@ -45,6 +60,9 @@ export class WebSocketService {
     this.socket.onopen = () => {
       this.status.set('connected');
       this.retryDelayMs = 2000;
+      this.api.getPresence().subscribe({
+        next: (res) => this.onlineUserIds.set(new Set(res.data.online_user_ids || [])),
+      });
     };
 
     this.socket.onmessage = (event: MessageEvent<string>) => {
@@ -54,6 +72,9 @@ export class WebSocketService {
           this.notifStore.unreadCount.update((c) => c + 1);
           const p = msg.payload as { title?: string; message?: string };
           this.toast.info(p?.message || p?.title || 'New notification received');
+        } else if (msg.type === 'PRESENCE_UPDATED') {
+          const p = msg.payload as { online_user_ids?: string[] };
+          this.onlineUserIds.set(new Set(p?.online_user_ids || []));
         } else if (msg.type.startsWith('TASK_')) {
           this.taskEvents$.next(msg);
         }
