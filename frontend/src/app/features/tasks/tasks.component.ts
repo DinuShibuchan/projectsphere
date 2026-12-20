@@ -66,13 +66,25 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
       } @else if (viewMode() === 'board') {
         <div class="kanban-board">
           @for (col of kanbanColumns; track col) {
-            <div class="kanban-col">
+            <div
+              class="kanban-col"
+              [class.drag-over]="dragOverCol() === col"
+              (dragover)="onDragOver($event, col)"
+              (dragleave)="onDragLeave(col)"
+              (drop)="onDrop($event, col)"
+            >
               <div class="kanban-col-header">
                 <span>{{ col.replace('_', ' ') }}</span>
                 <span class="col-count">{{ tasksByStatus(col).length }}</span>
               </div>
               @for (t of tasksByStatus(col); track t.id) {
-                <div class="kanban-card">
+                <div
+                  class="kanban-card"
+                  draggable="true"
+                  [class.dragging]="draggedTask()?.id === t.id"
+                  (dragstart)="onDragStart($event, t)"
+                  (dragend)="onDragEnd()"
+                >
                   <div class="kanban-card-top">
                     <app-status-badge [value]="t.priority" />
                     <small style="color:var(--ps-text-muted)">{{ t.project_name || '' }}</small>
@@ -292,6 +304,21 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
       flex-direction: column;
       gap: 0.65rem;
     }
+    .kanban-col {
+      background: #f8fafc;
+      border: 1px solid var(--ps-border);
+      border-radius: 10px;
+      padding: 0.75rem;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      &.drag-over {
+        background: var(--ps-primary-soft);
+        border-color: var(--ps-primary);
+      }
+    }
     .kanban-col-header {
       display: flex; justify-content: space-between; align-items: center;
       font-weight: 700; font-size: 0.8rem; color: var(--ps-text-muted);
@@ -304,6 +331,9 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
       background: #fff; border: 1px solid var(--ps-border); border-radius: 8px;
       padding: 0.75rem; box-shadow: var(--ps-shadow);
       display: flex; flex-direction: column; gap: 0.45rem;
+      cursor: grab;
+      &:active { cursor: grabbing; }
+      &.dragging { opacity: 0.5; }
     }
     .kanban-card-top { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; }
     .kanban-title { font-weight: 600; cursor: pointer; color: var(--ps-primary); }
@@ -332,6 +362,8 @@ export class TasksComponent implements OnInit {
   readonly editingTaskId = signal<string | null>(null);
   readonly viewMode = signal<'table' | 'board'>('table');
   readonly kanbanColumns: TaskStatus[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
+  readonly draggedTask = signal<Task | null>(null);
+  readonly dragOverCol = signal<TaskStatus | null>(null);
   readonly page = signal(1);
   readonly totalPages = signal(1);
   readonly total = signal(0);
@@ -396,6 +428,43 @@ export class TasksComponent implements OnInit {
 
   tasksByStatus(status: TaskStatus): Task[] {
     return this.tasks().filter((t) => t.status === status);
+  }
+
+  onDragStart(event: DragEvent, task: Task): void {
+    this.draggedTask.set(task);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', task.id);
+    }
+  }
+
+  onDragEnd(): void {
+    this.draggedTask.set(null);
+    this.dragOverCol.set(null);
+  }
+
+  onDragOver(event: DragEvent, status: TaskStatus): void {
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    this.dragOverCol.set(status);
+  }
+
+  onDragLeave(status: TaskStatus): void {
+    if (this.dragOverCol() === status) {
+      this.dragOverCol.set(null);
+    }
+  }
+
+  onDrop(event: DragEvent, targetStatus: TaskStatus): void {
+    event.preventDefault();
+    const task = this.draggedTask();
+    this.draggedTask.set(null);
+    this.dragOverCol.set(null);
+    if (task && task.status !== targetStatus) {
+      this.changeStatus(task, targetStatus);
+    }
   }
 
   exportCsv(): void {
