@@ -9,6 +9,7 @@ import (
 	"github.com/beinex/projectsphere/backend/internal/handler"
 	"github.com/beinex/projectsphere/backend/internal/middleware"
 	"github.com/beinex/projectsphere/backend/internal/service"
+	"github.com/beinex/projectsphere/backend/internal/ws"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -36,12 +37,15 @@ func Setup(client *ent.Client, db *sql.DB, cfg *config.Config) *gin.Engine {
 	// Swagger UI
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
+	// WebSocket hub
+	wsHub := ws.NewHub()
+
 	// Services
 	authSvc := service.NewAuthService(client, cfg)
 	adminSvc := service.NewAdminService(client, cfg)
 	orgSvc := service.NewOrgService(client)
 	projSvc := service.NewProjectService(client)
-	taskSvc := service.NewTaskService(client, cfg)
+	taskSvc := service.NewTaskService(client, cfg, wsHub)
 	actSvc := service.NewActivityService(client)
 
 	// Handlers
@@ -51,11 +55,13 @@ func Setup(client *ent.Client, db *sql.DB, cfg *config.Config) *gin.Engine {
 	projH := handler.NewProjectHandler(projSvc)
 	taskH := handler.NewTaskHandler(taskSvc)
 	actH := handler.NewActivityHandler(actSvc)
+	wsH := handler.NewWSHandler(client, cfg, wsHub)
 
 	v1 := r.Group("/api/v1")
 	{
-		// Public auth
+		// Public auth & WebSocket (JWT validated inside ServeWS)
 		v1.POST("/auth/login", authH.Login)
+		v1.GET("/ws", wsH.ServeWS)
 
 		// Authenticated routes
 		auth := v1.Group("")
