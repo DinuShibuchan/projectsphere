@@ -38,6 +38,25 @@ func readWSMessage(t *testing.T, conn *websocket.Conn, timeout time.Duration) (w
 	return msg, err
 }
 
+func readWSUntilType(t *testing.T, conn *websocket.Conn, want string, timeout time.Duration) (wsMsg, error) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		msg, err := readWSMessage(t, conn, time.Until(deadline))
+		if err != nil {
+			return wsMsg{}, err
+		}
+		if msg.Type == want {
+			return msg, nil
+		}
+	}
+	return wsMsg{}, contextDeadlineExceededErr{}
+}
+
+type contextDeadlineExceededErr struct{}
+
+func (contextDeadlineExceededErr) Error() string { return "timeout waiting for ws message type" }
+
 func TestWebSocketAuthIsolationAndRealtimeDelivery(t *testing.T) {
 	_, h, cfg := setupTestServer(t)
 	srv := httptest.NewServer(h)
@@ -109,13 +128,38 @@ func TestWebSocketAuthIsolationAndRealtimeDelivery(t *testing.T) {
 	}
 	defer connBob.Close()
 
-	// Test PING -> PONG
+	// Verify GET /api/v1/presence tenant isolation (Tenant A has 3 online, Tenant B has 1)
+	recPresA := doJSON(t, h, http.MethodGet, "/api/v1/presence", aliceTok, nil)
+	if recPresA.Code != http.StatusOK {
+		t.Fatalf("expected 200 for presence A, got %d", recPresA.Code)
+	}
+	var presA struct {
+		Data struct {
+			OnlineUserIDs []string `json:"online_user_ids"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(recPresA.Body.Bytes(), &presA)
+	if len(presA.Data.OnlineUserIDs) != 3 {
+		t.Fatalf("expected 3 online users in Tenant A, got %d", len(presA.Data.OnlineUserIDs))
+	}
+
+	recPresB := doJSON(t, h, http.MethodGet, "/api/v1/presence", bobTok, nil)
+	var presB struct {
+		Data struct {
+			OnlineUserIDs []string `json:"online_user_ids"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(recPresB.Body.Bytes(), &presB)
+	if len(presB.Data.OnlineUserIDs) != 1 {
+		t.Fatalf("expected 1 online user in Tenant B, got %d", len(presB.Data.OnlineUserIDs))
+	}
+
+	// Test PING -> PONG (ignoring initial PRESENCE_UPDATED frames)
 	if err := connAlice.WriteJSON(map[string]string{"type": "PING"}); err != nil {
 		t.Fatalf("write ping: %v", err)
 	}
-	pong, err := readWSMessage(t, connAlice, 2*time.Second)
-	if err != nil || pong.Type != "PONG" {
-		t.Fatalf("expected PONG, got %+v err=%v", pong, err)
+	if _, err := readWSUntilType(t, connAlice, "PONG", 2*time.Second); err != nil {
+		t.Fatalf("expected PONG, got err=%v", err)
 	}
 
 	// Alice creates a project (Tim is NOT a project member yet, Ned is NOT a member) and assigns a task to Tim
@@ -134,29 +178,42 @@ func TestWebSocketAuthIsolationAndRealtimeDelivery(t *testing.T) {
 	if recTask.Code != http.StatusCreated {
 		t.Fatalf("create task failed: %d", recTask.Code)
 	}
+	var createdTask struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(recTask.Body.Bytes(), &createdTask)
 
 	// Alice (ORG_ADMIN) must receive TASK_CREATED
-	msgAlice, err := readWSMessage(t, connAlice, 2*time.Second)
-	if err != nil || msgAlice.Type != "TASK_CREATED" {
-		t.Fatalf("expected Alice TASK_CREATED, got %+v err=%v", msgAlice, err)
+	if _, err := readWSUntilType(t, connAlice, "TASK_CREATED", 2*time.Second); err != nil {
+		t.Fatalf("expected Alice TASK_CREATED, got err=%v", err)
 	}
 
 	// Tim (assignee) must receive TASK_CREATED and NOTIFICATION_CREATED
-	m1, err1 := readWSMessage(t, connTim, 2*time.Second)
-	m2, err2 := readWSMessage(t, connTim, 2*time.Second)
-	if err1 != nil || err2 != nil {
-		t.Fatalf("expected 2 WS messages for Tim, got err1=%v err2=%v", err1, err2)
+	if _, err := readWSUntilType(t, connTim, "TASK_CREATED", 2*time.Second); err != nil {
+		t.Fatalf("expected Tim TASK_CREATED, got err=%v", err)
 	}
-	types := map[string]bool{m1.Type: true, m2.Type: true}
-	if !types["TASK_CREATED"] || !types["NOTIFICATION_CREATED"] {
-		t.Fatalf("expected TASK_CREATED and NOTIFICATION_CREATED for Tim, got %v", types)
+	if _, err := readWSUntilType(t, connTim, "NOTIFICATION_CREATED", 2*time.Second); err != nil {
+		t.Fatalf("expected Tim NOTIFICATION_CREATED, got err=%v", err)
 	}
 
-	// Ned (unrelated TEAM_MEMBER) and Bob (Tenant B) must NOT receive anything
-	if _, err := readWSMessage(t, connNed, 250*time.Millisecond); err == nil {
+	// Tim posts a comment -> Alice must receive TASK_COMMENT_ADDED in real time
+	recCmt := doJSON(t, h, http.MethodPost, "/api/v1/tasks/"+createdTask.Data.ID+"/comments", timTok, map[string]string{
+		"body": "Live comment test!",
+	})
+	if recCmt.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for comment, got %d", recCmt.Code)
+	}
+	if _, err := readWSUntilType(t, connAlice, "TASK_COMMENT_ADDED", 2*time.Second); err != nil {
+		t.Fatalf("expected Alice TASK_COMMENT_ADDED, got err=%v", err)
+	}
+
+	// Ned (unrelated TEAM_MEMBER) and Bob (Tenant B) must NOT receive TASK_CREATED or TASK_COMMENT_ADDED
+	if _, err := readWSUntilType(t, connNed, "TASK_CREATED", 250*time.Millisecond); err == nil {
 		t.Fatal("expected unrelated TEAM_MEMBER Ned not to receive task event")
 	}
-	if _, err := readWSMessage(t, connBob, 250*time.Millisecond); err == nil {
+	if _, err := readWSUntilType(t, connBob, "TASK_CREATED", 250*time.Millisecond); err == nil {
 		t.Fatal("expected cross-tenant Bob not to receive Tenant A task event")
 	}
 

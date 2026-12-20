@@ -9,6 +9,7 @@ import (
 	"github.com/beinex/projectsphere/backend/ent/user"
 	"github.com/beinex/projectsphere/backend/internal/config"
 	"github.com/beinex/projectsphere/backend/internal/domain"
+	"github.com/beinex/projectsphere/backend/internal/middleware"
 	"github.com/beinex/projectsphere/backend/internal/util"
 	"github.com/beinex/projectsphere/backend/internal/ws"
 	"github.com/gin-gonic/gin"
@@ -89,4 +90,14 @@ func (h *WSHandler) ServeWS(c *gin.Context) {
 	}
 
 	h.hub.Register(conn, u.ID, *u.TenantID, string(u.Role))
+}
+
+// GetPresence returns the list of currently online user IDs in the caller's tenant.
+func (h *WSHandler) GetPresence(c *gin.Context) {
+	tenantID, ok := middleware.MustTenantID(c)
+	if !ok {
+		util.HandleError(c, domain.NewForbiddenError("Tenant context required"))
+		return
+	}
+	util.OK(c, gin.H{"online_user_ids": h.hub.OnlineUserIDs(tenantID)})
 }

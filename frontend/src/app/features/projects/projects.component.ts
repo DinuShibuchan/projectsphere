@@ -5,6 +5,7 @@ import { Project, ProjectMember, UserProfile } from '../../core/models/api.model
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
+import { WebSocketService } from '../../core/services/websocket.service';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { SearchInputComponent } from '../../shared/components/search-input.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
@@ -186,7 +187,12 @@ import { validateFormWithToast } from '../../shared/utils/form-validation';
               <tbody>
                 @for (m of members(); track m.id) {
                   <tr>
-                    <td>{{ m.full_name }}</td>
+                    <td>
+                      {{ m.full_name }}
+                      @if (ws.isOnline(m.user_id)) {
+                        <span style="margin-left:0.4rem; font-size:0.72rem; font-weight:700; color:var(--ps-success);">● Online</span>
+                      }
+                    </td>
                     <td>{{ m.role }}</td>
                     <td>
                       @if (canManage()) {
@@ -208,6 +214,7 @@ export class ProjectsComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
+  readonly ws = inject(WebSocketService);
 
   readonly projects = signal<Project[]>([]);
   readonly orgUsers = signal<UserProfile[]>([]);

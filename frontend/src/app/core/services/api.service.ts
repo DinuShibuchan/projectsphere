@@ -65,6 +65,10 @@ export class ApiService {
     return this.http.get<ApiEnvelope<TenantDashboard>>(`${this.base}/dashboard`);
   }
 
+  getPresence(): Observable<ApiEnvelope<{ online_user_ids: string[] }>> {
+    return this.http.get<ApiEnvelope<{ online_user_ids: string[] }>>(`${this.base}/presence`);
+  }
+
   // --- Organization & Users ---
   getOrganization(): Observable<ApiEnvelope<Tenant>> {
     return this.http.get<ApiEnvelope<Tenant>>(`${this.base}/organization`);

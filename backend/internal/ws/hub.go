@@ -71,22 +71,70 @@ func (h *Hub) Register(conn *websocket.Conn, userID, tenantID uuid.UUID, role st
 
 	go c.writePump()
 	go c.readPump()
+	h.BroadcastPresence(tenantID)
 	return c
 }
 
 // Unregister removes a client and closes its outbound channel.
 func (h *Hub) Unregister(c *Client) {
+	removed := false
 	h.mu.Lock()
 	if bucket, ok := h.tenants[c.tenantID]; ok {
 		if _, exists := bucket[c]; exists {
 			delete(bucket, c)
 			close(c.send)
+			removed = true
 			if len(bucket) == 0 {
 				delete(h.tenants, c.tenantID)
 			}
 		}
 	}
 	h.mu.Unlock()
+	if removed {
+		h.BroadcastPresence(c.tenantID)
+	}
+}
+
+// OnlineUserIDs returns the unique user IDs currently connected for a tenant.
+func (h *Hub) OnlineUserIDs(tenantID uuid.UUID) []uuid.UUID {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	bucket := h.tenants[tenantID]
+	seen := make(map[uuid.UUID]struct{}, len(bucket))
+	ids := make([]uuid.UUID, 0, len(bucket))
+	for c := range bucket {
+		if _, ok := seen[c.userID]; !ok {
+			seen[c.userID] = struct{}{}
+			ids = append(ids, c.userID)
+		}
+	}
+	return ids
+}
+
+// BroadcastPresence notifies all connected users in tenantID of current online user IDs.
+func (h *Hub) BroadcastPresence(tenantID uuid.UUID) {
+	if h == nil {
+		return
+	}
+	ids := h.OnlineUserIDs(tenantID)
+	raw, err := json.Marshal(Event{
+		Type:     "PRESENCE_UPDATED",
+		TenantID: tenantID,
+		Payload:  map[string]any{"online_user_ids": ids},
+	})
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	bucket := h.tenants[tenantID]
+	targets := make([]*Client, 0, len(bucket))
+	for c := range bucket {
+		targets = append(targets, c)
+	}
+	h.mu.RUnlock()
+	for _, c := range targets {
+		h.enqueue(c, raw)
+	}
 }
 
 // ClientCount returns the number of active connections for a tenant (useful for diagnostics/tests).

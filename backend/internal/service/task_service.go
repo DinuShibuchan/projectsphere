@@ -446,14 +446,24 @@ func (s *TaskService) AddComment(ctx context.Context, tenantID, actorID uuid.UUI
 		authorName = author.FullName
 	}
 
-	return &dto.CommentResponse{
+	resp := &dto.CommentResponse{
 		ID:         created.ID,
 		TaskID:     created.TaskID,
 		AuthorID:   created.AuthorID,
 		AuthorName: authorName,
 		Body:       created.Body,
 		CreatedAt:  created.CreatedAt,
-	}, nil
+	}
+	members := s.projectMemberSet(ctx, t.ProjectID)
+	s.hub.BroadcastTaskEvent(tenantID, "TASK_COMMENT_ADDED", resp, t.AssigneeID, members)
+	if t.AssigneeID != nil && *t.AssigneeID != actorID {
+		s.hub.SendToUser(tenantID, *t.AssigneeID, "NOTIFICATION_CREATED", map[string]any{
+			"title":     "New Task Comment",
+			"message":   fmt.Sprintf("A new comment was posted on \"%s\".", t.Title),
+			"entity_id": t.ID,
+		})
+	}
+	return resp, nil
 }
 
 func (s *TaskService) projectMemberSet(ctx context.Context, projectID uuid.UUID) map[uuid.UUID]bool {

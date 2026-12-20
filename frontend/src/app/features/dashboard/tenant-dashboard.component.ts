@@ -44,15 +44,21 @@ import { ApiService } from '../../core/services/api.service';
 
       <div class="dashboard-cols">
         <div class="card">
-          <h3>Tasks by Status</h3>
-          <table class="data-table">
-            <tbody>
-              <tr><td>To Do</td><td><strong>{{ data()!.tasks_by_status['TODO'] || 0 }}</strong></td></tr>
-              <tr><td>In Progress</td><td><strong>{{ data()!.tasks_by_status['IN_PROGRESS'] || 0 }}</strong></td></tr>
-              <tr><td>In Review</td><td><strong>{{ data()!.tasks_by_status['IN_REVIEW'] || 0 }}</strong></td></tr>
-              <tr><td>Done</td><td><strong>{{ data()!.tasks_by_status['DONE'] || 0 }}</strong></td></tr>
-            </tbody>
-          </table>
+          <h3>Tasks by Status ({{ completionPercent() }}% Complete)</h3>
+          <div class="progress-track" style="margin-bottom: 1rem;">
+            <div class="progress-fill success" [style.width.%]="completionPercent()"></div>
+          </div>
+          @for (row of statusRows(); track row.key) {
+            <div class="bar-row">
+              <div class="bar-label">
+                <span>{{ row.label }}</span>
+                <strong>{{ data()!.tasks_by_status[row.key] || 0 }}</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" [class]="row.cls" [style.width.%]="statusPercent(row.key)"></div>
+              </div>
+            </div>
+          }
         </div>
 
         <div class="card">
@@ -83,12 +89,42 @@ import { ApiService } from '../../core/services/api.service';
       gap: 1rem;
     }
     h3 { margin-top: 0; font-size: 1.05rem; }
+    .bar-row { margin-bottom: 0.75rem; }
+    .bar-label { display: flex; justify-content: space-between; font-size: 0.84rem; margin-bottom: 0.25rem; }
+    .progress-track {
+      height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%; border-radius: 999px; transition: width 0.3s ease;
+      &.neutral { background: #64748b; }
+      &.info    { background: var(--ps-primary); }
+      &.warning { background: #d97706; }
+      &.success { background: var(--ps-success); }
+    }
   `],
 })
 export class TenantDashboardComponent implements OnInit {
   private readonly api = inject(ApiService);
   readonly loading = signal(true);
   readonly data = signal<TenantDashboard | null>(null);
+  readonly statusRows = [
+    { key: 'TODO', label: 'To Do', cls: 'neutral' },
+    { key: 'IN_PROGRESS', label: 'In Progress', cls: 'info' },
+    { key: 'IN_REVIEW', label: 'In Review', cls: 'warning' },
+    { key: 'DONE', label: 'Done', cls: 'success' },
+  ];
+
+  completionPercent(): number {
+    const d = this.data();
+    if (!d || d.total_tasks === 0) return 0;
+    return Math.round(((d.tasks_by_status['DONE'] || 0) / d.total_tasks) * 100);
+  }
+
+  statusPercent(key: string): number {
+    const d = this.data();
+    if (!d || d.total_tasks === 0) return 0;
+    return Math.round(((d.tasks_by_status[key] || 0) / d.total_tasks) * 100);
+  }
 
   ngOnInit(): void {
     this.api.getTenantDashboard().subscribe({
