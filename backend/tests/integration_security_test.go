@@ -20,11 +20,6 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-type envelope struct {
-	Data json.RawMessage `json:"data"`
-	Meta json.RawMessage `json:"meta"`
-}
-
 func setupTestServer(t *testing.T) (*ent.Client, http.Handler, *config.Config) {
 	t.Helper()
 	client := enttest.Open(t, "sqlite3", "file:ent_"+t.Name()+"?mode=memory&cache=shared&_fk=1")
