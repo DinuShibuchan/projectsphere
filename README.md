@@ -312,7 +312,6 @@ All verification screenshots and walkthrough recordings are organized in `output
 ## Project Documentation Index
 
 - [docs/ARCHITECTURE_AND_ER_DIAGRAM.md](file:///c:/BENIEX/Final%20Assessment/docs/ARCHITECTURE_AND_ER_DIAGRAM.md) — Architecture & Database ER diagrams
-- [docs/PROJECT_IMPLEMENTATION_AND_LEARNING_GUIDE.md](file:///c:/BENIEX/Final%20Assessment/docs/PROJECT_IMPLEMENTATION_AND_LEARNING_GUIDE.md) — Full technical handbook & evaluator Q&A
 - [DEVELOPMENT_GUIDELINES.md](file:///c:/BENIEX/Final%20Assessment/DEVELOPMENT_GUIDELINES.md) — Coding & architecture standards
 - [CODE_REVIEW_CHECKLIST.md](file:///c:/BENIEX/Final%20Assessment/CODE_REVIEW_CHECKLIST.md) — Stage-end QA checklist
 - [TESTING_GUIDELINES.md](file:///c:/BENIEX/Final%20Assessment/TESTING_GUIDELINES.md) — Test pyramid & verification rules
